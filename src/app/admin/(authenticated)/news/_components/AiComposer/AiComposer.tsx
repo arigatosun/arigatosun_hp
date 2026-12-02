@@ -1,227 +1,297 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import type { Database } from '@/types/supabase';
+import { useRouter } from 'next/navigation';
 import {
-  generateNewsDraft,
-  createCategory,
-  type AiDraft,
-} from '../../../../_actions/ai-compose';
-import { blocksToTiptap } from '@/lib/news/ai-blocks';
-import NewsForm, { type NewsFormInitialValues } from '../NewsForm';
+  ARTICLE_KIND_FIELD_ID,
+  IMAGE_CONSENT_OPTIONS,
+  IMAGE_DESCRIPTION_PLACEHOLDER,
+  NEWS_AI_ANSWER_SECTION,
+  NEWS_AI_INPUT_LEAD,
+  NEWS_AI_MATERIAL_SECTION,
+  NEWS_AI_PRECHECK_SECTION,
+  NEWS_ARTICLE_KINDS,
+  getArticleKindLabel,
+  getKindExtraFields,
+  type ImageConsent,
+  type NewsAiInputField,
+  type NewsAiInputSection,
+} from '@/data/news-ai-input';
+import {
+  getArticleKind,
+  isFieldVisible,
+  isPublishedSource,
+  type NewsAiImage,
+} from '@/lib/news/ai-compose-input';
+import { generateNewsArticle } from '../../../../_actions/ai-compose';
+import { uploadNewsImage } from '../../../../_actions/upload';
 import styles from './AiComposer.module.scss';
 
-type CategoryRow = Database['public']['Tables']['categories']['Row'];
-
-interface AiComposerProps {
-  initialCategories: CategoryRow[];
+/** 画像 URL から実寸を読み取る（公開側が縦横比でレイアウトを振り分けるため） */
+function getImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 }
 
-export default function AiComposer({ initialCategories }: AiComposerProps) {
-  const [rawText, setRawText] = useState('');
-  const [context, setContext] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
+export default function AiComposer() {
+  const router = useRouter();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [images, setImages] = useState<NewsAiImage[]>([]);
+  const [thumbnailIndex, setThumbnailIndex] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [generating, startGenerate] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [stopReason, setStopReason] = useState<string | null>(null);
 
-  const [draft, setDraft] = useState<AiDraft | null>(null);
-  const [categories, setCategories] = useState<CategoryRow[]>(initialCategories);
-  const [categoryId, setCategoryId] = useState('');
-  const [formKey, setFormKey] = useState(0);
+  const kind = getArticleKind(values);
+  const published = isPublishedSource(values);
 
-  const [creatingCat, startCreateCat] = useTransition();
-  const [catError, setCatError] = useState<string | null>(null);
-  const [catCreated, setCatCreated] = useState(false);
+  const setValue = (id: string, value: string) => setValues((prev) => ({ ...prev, [id]: value }));
+
+  const handleFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const result = await uploadNewsImage(formData);
+        if (!result.ok) {
+          setUploadError(`${file.name}: ${result.error}`);
+          continue;
+        }
+        const dims = await getImageDimensions(result.url);
+        setImages((prev) => [
+          ...prev,
+          {
+            url: result.url,
+            width: dims?.width ?? null,
+            height: dims?.height ?? null,
+            description: '',
+            consent: '人は写っていない',
+          },
+        ]);
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const updateImage = (index: number, patch: Partial<NewsAiImage>) =>
+    setImages((prev) => prev.map((img, i) => (i === index ? { ...img, ...patch } : img)));
+
+  const removeImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+    setThumbnailIndex((prev) => (prev === null || prev === index ? null : prev > index ? prev - 1 : prev));
+  };
 
   const handleGenerate = () => {
     setError(null);
+    setStopReason(null);
     startGenerate(async () => {
-      const res = await generateNewsDraft({
-        rawText,
-        context: context.trim() || undefined,
-        sourceUrl: sourceUrl.trim() || undefined,
-      });
-      if (!res.ok) {
-        setError(res.error);
+      const res = await generateNewsArticle({ values, images, thumbnailIndex });
+      if (res.ok) {
+        router.push(`/admin/news/${res.newsId}/edit?ai=1`);
         return;
       }
-      setDraft(res.draft);
-      setCatCreated(false);
-      setCatError(null);
-      setCategoryId(res.draft.category.mode === 'existing' ? res.draft.category.id : '');
-      setFormKey((k) => k + 1);
+      if (res.stopped) setStopReason(res.reason);
+      else setError(res.error);
     });
   };
 
-  const handleCreateCategory = () => {
-    if (!draft || draft.category.mode !== 'new') return;
-    const { slug, label } = draft.category;
-    setCatError(null);
-    startCreateCat(async () => {
-      const res = await createCategory(slug, label);
-      if (!res.ok) {
-        setCatError(res.error);
-        return;
-      }
-      setCategories((prev) => [
-        ...prev,
-        {
-          id: res.id,
-          slug: res.slug,
-          label: res.label,
-          display_order: (prev.reduce((m, c) => Math.max(m, c.display_order), 0) ?? 0) + 1,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        } as CategoryRow,
-      ]);
-      setCategoryId(res.id);
-      setCatCreated(true);
-      setFormKey((k) => k + 1);
-    });
-  };
-
-  const resetToInput = () => {
-    setDraft(null);
-    setError(null);
-  };
-
-  // ===== 入力ステップ =====
-  if (!draft) {
+  const renderField = (field: NewsAiInputField) => {
+    if (!isFieldVisible(field, values)) return null;
+    const id = `ai-${field.id}`;
+    const value = values[field.id] ?? '';
     return (
-      <div className={styles.root}>
-        <label className={styles.field}>
-          <span className={styles.label}>素材テキスト（必須）</span>
-          <textarea
-            className={styles.textarea}
-            rows={10}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            placeholder="伝えたい内容・メモ・箇条書き・元になる文章などを貼り付けてください。"
-          />
+      <div key={field.id} className={styles.field}>
+        <label htmlFor={id} className={styles.label}>
+          {field.label}
         </label>
-
-        <label className={styles.field}>
-          <span className={styles.label}>補足コンテキスト（任意）</span>
+        {field.hint && <span className={styles.hint}>{field.hint}</span>}
+        {field.type === 'select' ? (
+          <select id={id} className={styles.input} value={value} onChange={(e) => setValue(field.id, e.target.value)}>
+            <option value="">{field.placeholder ? `選んでください（例：${field.placeholder}）` : '選んでください'}</option>
+            {field.options?.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        ) : field.type === 'textarea' ? (
           <textarea
+            id={id}
             className={styles.textarea}
-            rows={3}
-            value={context}
-            onChange={(e) => setContext(e.target.value)}
-            placeholder="対象読者・トーン・希望カテゴリ・強調したい点など。"
+            rows={field.rows ?? 3}
+            value={value}
+            placeholder={field.placeholder}
+            onChange={(e) => setValue(field.id, e.target.value)}
           />
-        </label>
-
-        <label className={styles.field}>
-          <span className={styles.label}>参考URL（任意）</span>
+        ) : (
           <input
-            type="url"
+            id={id}
+            type={field.type === 'url' ? 'url' : 'text'}
             className={styles.input}
-            value={sourceUrl}
-            onChange={(e) => setSourceUrl(e.target.value)}
-            placeholder="https://..."
+            value={value}
+            placeholder={field.placeholder}
+            onChange={(e) => setValue(field.id, e.target.value)}
           />
-          <span className={styles.hint}>
-            ページの本文を読み取って素材に取り込みます（公開ページ・プレスリリース等）。
-            ログイン必須ページや取得できないURLはスキップされます。
-          </span>
-        </label>
-
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
         )}
-
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={handleGenerate}
-            disabled={generating || !rawText.trim()}
-          >
-            {generating ? 'AIが生成中…' : 'AIで生成する'}
-          </button>
-        </div>
       </div>
     );
-  }
-
-  // ===== レビューステップ =====
-  const initialValues: NewsFormInitialValues = {
-    title: draft.title,
-    slug: draft.slug,
-    category_id: categoryId,
-    description: draft.description,
-    thumbnail_alt: draft.thumbnailAlt,
-    thumbnailPrompt: draft.thumbnailPrompt,
-    content: blocksToTiptap(draft.body),
   };
 
-  const needsCategoryApproval = draft.category.mode === 'new' && !categoryId;
+  const renderSection = (section: NewsAiInputSection) => {
+    const fields = section.fields.filter((f) => isFieldVisible(f, values));
+    if (fields.length === 0) return null;
+    return (
+      <fieldset key={section.id} className={styles.section}>
+        <legend className={styles.sectionTitle}>{section.title}</legend>
+        {section.note && <p className={styles.note}>{section.note}</p>}
+        {fields.map(renderField)}
+      </fieldset>
+    );
+  };
 
   return (
     <div className={styles.root}>
-      <div className={styles.reviewBanner} role="status">
-        AIが下書きを生成しました。内容を確認・編集して公開してください。
-        <button type="button" className={styles.linkButton} onClick={resetToInput}>
-          素材を入れ直す
-        </button>
-      </div>
+      <p className={styles.lead}>{NEWS_AI_INPUT_LEAD}</p>
 
-      {needsCategoryApproval && draft.category.mode === 'new' && (
-        <div className={styles.categoryPanel}>
-          <p className={styles.categoryPanelText}>
-            AIが新しいカテゴリ「<strong>{draft.category.label}</strong>」（slug:{' '}
-            <code>{draft.category.slug}</code>）を提案しました。作成して使用しますか？
-            <br />
-            既存カテゴリから選びたい場合は下のフォームで選択してください。
-          </p>
-          {catError && (
-            <p className={styles.error} role="alert">
-              {catError}
-            </p>
-          )}
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={handleCreateCategory}
-            disabled={creatingCat}
+      {renderSection(NEWS_AI_PRECHECK_SECTION)}
+
+      <fieldset className={styles.section}>
+        <legend className={styles.sectionTitle}>記事の種類</legend>
+        <div className={styles.field}>
+          <label htmlFor="ai-articleKind" className={styles.label}>
+            記事の種類
+          </label>
+          <select
+            id="ai-articleKind"
+            className={styles.input}
+            value={values[ARTICLE_KIND_FIELD_ID] ?? ''}
+            onChange={(e) => setValue(ARTICLE_KIND_FIELD_ID, e.target.value)}
           >
-            {creatingCat ? '作成中…' : `「${draft.category.label}」を作成して使用`}
-          </button>
+            <option value="">選んでください（例：告知（開催前））</option>
+            {NEWS_ARTICLE_KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
         </div>
+      </fieldset>
+
+      {renderSection(NEWS_AI_MATERIAL_SECTION)}
+      {renderSection(NEWS_AI_ANSWER_SECTION)}
+
+      {kind && !published && (
+        <fieldset className={styles.section}>
+          <legend className={styles.sectionTitle}>種類ごとの追加（{getArticleKindLabel(kind)}）</legend>
+          {getKindExtraFields(kind).map(renderField)}
+        </fieldset>
       )}
 
-      {catCreated && (
-        <p className={styles.successNote} role="status">
-          新カテゴリを作成して選択しました。
+      <fieldset className={styles.section}>
+        <legend className={styles.sectionTitle}>画像</legend>
+        <p className={styles.note}>
+          1枚ずつ、何の画像か一言書いてください。人が写っている画像は、本人の了解が「済」でないと記事に使いません。
         </p>
-      )}
-
-      <details className={styles.imageHints}>
-        <summary>画像の作り方（AI生成プロンプト付き）</summary>
-        <p className={styles.imageHintNote}>
-          サムネイルは下のフォームの「✦ AIで生成」ボタンで生成できます（AI提案プロンプトが初期入力されます）。
-          実写に差し替えたい場合は「画像をアップロード」から。本文中の画像はエディタの「✦AI画像」ボタンで生成・挿入できます。
-        </p>
-        {draft.thumbnailPrompt && (
-          <div className={styles.imageHintItem}>
-            <span className={styles.imageHintLabel}>サムネイル提案</span>
-            <p className={styles.imageHintPrompt}>{draft.thumbnailPrompt}</p>
-            <p className={styles.imageHintAlt}>alt: {draft.thumbnailAlt || '（未設定）'}</p>
-          </div>
-        )}
-        {draft.inlineImages.map((img, i) => (
-          <div key={i} className={styles.imageHintItem}>
-            <span className={styles.imageHintLabel}>本文画像 提案 {i + 1}</span>
-            <p className={styles.imageHintPrompt}>{img.prompt}</p>
-            <p className={styles.imageHintAlt}>alt: {img.alt}</p>
+        {images.map((img, i) => (
+          <div key={img.url} className={styles.imageItem}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 管理画面の小さなプレビュー */}
+            <img src={img.url} alt="" className={styles.imageThumb} />
+            <div className={styles.imageFields}>
+              <span className={styles.imageNo}>画像{i + 1}</span>
+              <input
+                type="text"
+                className={styles.input}
+                aria-label={`画像${i + 1}の説明`}
+                value={img.description}
+                placeholder={IMAGE_DESCRIPTION_PLACEHOLDER}
+                onChange={(e) => updateImage(i, { description: e.target.value })}
+              />
+              <div className={styles.imageRow}>
+                <select
+                  className={styles.input}
+                  aria-label={`画像${i + 1}の本人の了解`}
+                  value={img.consent}
+                  onChange={(e) => updateImage(i, { consent: e.target.value as ImageConsent })}
+                >
+                  {IMAGE_CONSENT_OPTIONS.map((o) => (
+                    <option key={o} value={o}>
+                      {o === '人は写っていない' ? o : `人が写っている（本人の了解：${o}）`}
+                    </option>
+                  ))}
+                </select>
+                <label className={styles.radio}>
+                  <input
+                    type="radio"
+                    name="ai-thumbnail"
+                    checked={thumbnailIndex === i}
+                    onChange={() => setThumbnailIndex(i)}
+                  />
+                  サムネイルにする
+                </label>
+                <button type="button" className={styles.linkButton} onClick={() => removeImage(i)}>
+                  外す
+                </button>
+              </div>
+            </div>
           </div>
         ))}
-      </details>
+        <label className={styles.uploadButton} aria-disabled={uploading}>
+          {uploading ? 'アップロード中…' : '画像を追加する'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+            hidden
+            disabled={uploading}
+            onChange={(e) => {
+              void handleFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        <span className={styles.hint}>
+          サムネイルを選ばなければ1枚目を使います。jpg / png / webp / gif、1枚5MBまで。
+        </span>
+        {uploadError && (
+          <p className={styles.error} role="alert">
+            {uploadError}
+          </p>
+        )}
+      </fieldset>
 
-      <NewsForm key={formKey} categories={categories} initialValues={initialValues} />
+      {stopReason && (
+        <p className={styles.stopNotice} role="alert">
+          {stopReason}
+        </p>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={handleGenerate}
+          disabled={generating || uploading}
+        >
+          {generating ? 'AIが生成中…（1〜2分かかります）' : 'AIで生成する'}
+        </button>
+        <span className={styles.hint}>生成した記事は「下書き」として保存され、編集画面に移ります。</span>
+      </div>
     </div>
   );
 }

@@ -1,40 +1,52 @@
 'use server';
 
 import Anthropic from '@anthropic-ai/sdk';
+import { revalidatePath } from 'next/cache';
 import { requireAdminUser } from './_lib/auth-guard';
 import { fetchUrlText } from './_lib/fetch-url';
-import type { AiBlock } from '@/lib/news/ai-blocks';
-import type { TablesInsert } from '@/types/supabase';
+import {
+  extractInternalUrls,
+  formatNewsAiInput,
+  getStopReason,
+  parseNewsAiInput,
+  validateNewsAiInput,
+  type NewsAiInput,
+} from '@/lib/news/ai-compose-input';
+import {
+  applyBlockEdits,
+  markdownToTiptap,
+  tiptapToMarkdown,
+  tiptapToNumberedBlocks,
+  type BlockEdit,
+} from '@/lib/news/ai-markdown';
+import {
+  parseAiChecks,
+  parseAiQuestions,
+  parseStoredQuestions,
+  parseStoredRevisions,
+  type AiCheck,
+  type AiQuestion,
+  type AiRevision,
+} from '@/lib/news/ai-review';
+import { NEWS_AI_INSTRUCTIONS, NEWS_AI_REVISION_INSTRUCTIONS } from '@/lib/news/ai-compose-prompt';
+import type { Json, TablesInsert } from '@/types/supabase';
 
-// 本文・構造化・SEOメタ生成に使う Claude モデル。env で上書き可。
+// 記事生成・部分修正に使う Claude モデル。env で上書き可。
 const AI_MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6';
+const MAX_TOKENS = 16000;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const SLUG_MAX = 100;
 const TITLE_MAX = 200;
 const DESCRIPTION_MAX = 200;
+const THUMBNAIL_ALT_MAX = 150;
+// お手本記事（依頼書「記事の形」で指定された記事）
+const EXAMPLE_ARTICLE_SLUG = 'ai-seminar-arkade';
 
-export type AiDraftCategory =
-  | { mode: 'existing'; id: string; slug: string; label: string }
-  | { mode: 'new'; slug: string; label: string };
-
-export interface AiDraft {
-  title: string;
-  slug: string;
-  description: string;
-  body: AiBlock[];
-  category: AiDraftCategory;
-  thumbnailPrompt: string;
-  thumbnailAlt: string;
-  inlineImages: { prompt: string; alt: string }[];
-}
-
-export type AiDraftResult = { ok: true; draft: AiDraft } | { ok: false; error: string };
-
-export interface GenerateNewsDraftInput {
-  rawText: string;
-  context?: string;
-  sourceUrl?: string;
-}
+const CATEGORY_SLUG_BY_AI_LABEL: Record<string, string> = {
+  EVENTS: 'events',
+  COLUMN: 'column',
+  INFORMATION: 'information',
+};
 
 // 半角英小文字・数字・ハイフンのみの slug に正規化する。
 function sanitizeSlug(input: string): string {
@@ -46,140 +58,89 @@ function sanitizeSlug(input: string): string {
     .slice(0, SLUG_MAX);
 }
 
-const SYSTEM_PROMPT = `あなたは日本語コーポレートサイトのニュース編集者 兼 SEO スペシャリストです。
-投稿者が貼り付けた「素材」を、検索エンジンと読者に最適な形に再構成し、submit_news_draft ツールで提出してください。
+const CHECKS_SCHEMA = {
+  type: 'array',
+  description: 'AIチェックの結果',
+  items: {
+    type: 'object',
+    properties: {
+      item: { type: 'string', description: 'チェック項目' },
+      status: { type: 'string', enum: ['OK', '要確認'] },
+      detail: { type: 'string', description: '要確認のときは理由と該当箇所。OKなら空でよい' },
+    },
+    required: ['item', 'status'],
+  },
+} as const;
 
-厳守事項:
-- 素材に書かれていない事実を創作しない。固有名詞・数値・日付・固有の主張は素材内のものだけを使う。情報が不足する箇所は一般的・無難な表現にとどめる。
-- title は日本語・32文字前後・検索意図に沿う具体的な見出し。誇大表現は避ける。
-- slug は内容を表す英語の短いフレーズ。半角英小文字・数字・ハイフンのみ（例: ai-development-partnership）。
-- description は日本語120文字前後のメタディスクリプション。記事の要点を自然に要約する。
-- body は heading(level 2/3) / paragraph / bulletList / orderedList / blockquote のブロック配列。見出しで構造化し、段落は読みやすい長さに分ける。先頭は paragraph のリード文から始める。
-- category は素材の内容に最も合うものを選ぶ。提示された既存カテゴリ一覧に適切なものがあれば必ずその slug/label をそのまま使う。無い場合のみ新しい簡潔なカテゴリ（英語 slug + 表示用 label）を提案する。
-- thumbnailPrompt は記事のサムネイルに使う画像生成用プロンプト（英語）。実在の人物・企業ロゴ・実イベントの捏造は避け、コンセプト的・抽象的・装飾的なビジュアルにする。thumbnailAlt はその画像の日本語代替テキスト。
-- inlineImages は本文の理解を助ける補足画像があれば0〜2件提案する（prompt は英語、alt は日本語）。不要なら空配列。`;
+const QUESTIONS_SCHEMA = {
+  type: 'array',
+  description: '足りない項目（担当者か西本に聞く短い質問）',
+  items: { type: 'string' },
+} as const;
 
-const DRAFT_TOOL: Anthropic.Tool = {
-  name: 'submit_news_draft',
-  description: 'SEO最適化されたニュース記事の下書きを構造化して提出する。',
+const ARTICLE_TOOL: Anthropic.Tool = {
+  name: 'submit_news_article',
+  description: 'ニュース記事の下書きと、公開前のチェック結果を提出する。',
   input_schema: {
     type: 'object',
     properties: {
-      title: { type: 'string', description: '日本語タイトル（32文字前後）' },
-      slug: { type: 'string', description: '英語スラッグ。半角英小文字・数字・ハイフンのみ' },
-      description: { type: 'string', description: '日本語メタディスクリプション（120文字前後）' },
-      categorySlug: { type: 'string', description: 'カテゴリslug（既存があれば必ず流用）' },
-      categoryLabel: { type: 'string', description: 'カテゴリ表示ラベル' },
-      body: {
-        type: 'array',
-        description: '本文ブロック配列',
-        items: {
-          type: 'object',
-          properties: {
-            type: {
-              type: 'string',
-              enum: ['heading', 'paragraph', 'bulletList', 'orderedList', 'blockquote'],
-            },
-            level: { type: 'number', enum: [2, 3], description: 'heading のときのレベル' },
-            text: { type: 'string', description: 'heading/paragraph/blockquote の本文' },
-            items: {
-              type: 'array',
-              items: { type: 'string' },
-              description: 'bulletList/orderedList の項目',
-            },
-          },
-          required: ['type'],
-        },
-      },
-      thumbnailPrompt: { type: 'string', description: 'サムネ画像生成用プロンプト（英語）' },
-      thumbnailAlt: { type: 'string', description: 'サムネ画像の日本語代替テキスト' },
-      inlineImages: {
-        type: 'array',
-        description: '本文補足画像の提案（0〜2件）',
-        items: {
-          type: 'object',
-          properties: {
-            prompt: { type: 'string' },
-            alt: { type: 'string' },
-          },
-          required: ['prompt', 'alt'],
-        },
-      },
+      stop: { type: 'boolean', description: '「0. 最初に判断すること」で記事を作らないとき true' },
+      stopReason: { type: 'string', description: '記事を作らない理由' },
+      title: { type: 'string' },
+      slug: { type: 'string', description: '半角英小文字・数字・ハイフン' },
+      category: { type: 'string', enum: ['EVENTS', 'COLUMN', 'INFORMATION', '要確認'] },
+      description: { type: 'string', description: '説明文（120字以内）' },
+      thumbnailImage: { type: 'integer', description: 'サムネイルにする画像の番号。画像がなければ 0' },
+      thumbnailAlt: { type: 'string', description: 'サムネイルの代替テキスト' },
+      body: { type: 'string', description: '本文（決められた書き方のマークダウン）' },
+      checks: CHECKS_SCHEMA,
+      questions: QUESTIONS_SCHEMA,
     },
-    required: [
-      'title',
-      'slug',
-      'description',
-      'categorySlug',
-      'categoryLabel',
-      'body',
-      'thumbnailPrompt',
-      'thumbnailAlt',
-    ],
+    required: ['stop'],
   },
 };
 
-/**
- * 素材テキストから SEO 最適化された記事下書きを生成する。
- * Claude の tool-use（強制ツール選択）で構造化出力を受け取り、サーバー側で再検証する。
- */
-export async function generateNewsDraft(
-  input: GenerateNewsDraftInput,
-): Promise<AiDraftResult> {
-  const { supabase } = await requireAdminUser();
+const REVISION_TOOL: Anthropic.Tool = {
+  name: 'submit_news_revision',
+  description: '足りない項目への回答を反映した、部分的な修正を提出する。',
+  input_schema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: '新しいタイトル。直さないときは空' },
+      description: { type: 'string', description: '新しい説明文。直さないときは空' },
+      edits: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', enum: ['replace', 'insert_after', 'delete'] },
+            block: { type: 'integer', description: 'ブロック番号（insert_after の 0 は先頭）' },
+            text: { type: 'string', description: 'replace / insert_after のテキスト' },
+          },
+          required: ['op', 'block'],
+        },
+      },
+      changes: { type: 'array', items: { type: 'string' }, description: '直した箇所の説明' },
+      checks: CHECKS_SCHEMA,
+      questions: QUESTIONS_SCHEMA,
+    },
+    required: ['edits', 'changes', 'checks', 'questions'],
+  },
+};
 
-  const raw = (input.rawText ?? '').trim();
-  if (!raw) {
-    return { ok: false, error: '素材テキストを入力してください' };
-  }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return { ok: false, error: 'ANTHROPIC_API_KEY が未設定です（サーバー環境変数を確認してください）' };
-  }
-
-  const { data: categories } = await supabase
-    .from('categories')
-    .select('id, slug, label')
-    .order('display_order', { ascending: true });
-  const categoryList = categories ?? [];
-
-  const categoryHint =
-    categoryList.length > 0
-      ? categoryList.map((c) => `- ${c.slug} : ${c.label}`).join('\n')
-      : '（既存カテゴリなし。新規提案してください）';
-
-  // 参考URLが指定されていれば、ページ本文を実際に取得して素材に含める。
-  // 取得失敗（非対応形式・到達不可・SSRF遮断など）は best-effort で無視し、
-  // URL 自体はヒントとしてプロンプトに残す（生成自体は止めない）。
-  let sourceSection = '';
-  if (input.sourceUrl?.trim()) {
-    const url = input.sourceUrl.trim();
-    const fetched = await fetchUrlText(url);
-    sourceSection = fetched.ok
-      ? `\n## 参考URL（${url}）から自動取得した本文（素材として利用可・要約に活用）\n${fetched.text}`
-      : `\n## 参考URL\n${url}\n（注: ページ本文の自動取得に失敗しました: ${fetched.error}。URLは参考程度に）`;
-  }
-
-  const userText = [
-    '## 既存カテゴリ一覧',
-    categoryHint,
-    '',
-    '## 投稿者の素材',
-    raw,
-    input.context ? `\n## 補足コンテキスト（対象読者・トーン・希望カテゴリ等）\n${input.context}` : '',
-    sourceSection,
-  ].join('\n');
-
+async function callTool(tool: Anthropic.Tool, userText: string): Promise<
+  { ok: true; input: Record<string, unknown> } | { ok: false; error: string }
+> {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-
   let message: Anthropic.Message;
   try {
     message = await client.messages.create({
       model: AI_MODEL,
-      max_tokens: 4096,
-      // システムプロンプト + ツール定義をプロンプトキャッシュ（呼び出しごとに使い回す固定部分）
-      system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-      tools: [{ ...DRAFT_TOOL, cache_control: { type: 'ephemeral' } } as Anthropic.Tool],
-      tool_choice: { type: 'tool', name: 'submit_news_draft' },
+      max_tokens: MAX_TOKENS,
+      // 指示文 + ツール定義は毎回同じなのでプロンプトキャッシュに載せる
+      system: [{ type: 'text', text: NEWS_AI_INSTRUCTIONS, cache_control: { type: 'ephemeral' } }],
+      tools: [{ ...tool, cache_control: { type: 'ephemeral' } } as Anthropic.Tool],
+      tool_choice: { type: 'tool', name: tool.name },
       messages: [{ role: 'user', content: userText }],
     });
   } catch (err) {
@@ -188,104 +149,283 @@ export async function generateNewsDraft(
     return { ok: false, error: `AI生成に失敗しました: ${msg}` };
   }
 
+  if (message.stop_reason === 'max_tokens') {
+    return { ok: false, error: 'AIの出力が長すぎて途中で切れました。材料を短くして、もう一度お試しください' };
+  }
   const toolUse = message.content.find(
-    (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === 'submit_news_draft',
+    (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === tool.name,
   );
   if (!toolUse) {
-    return { ok: false, error: 'AIが構造化出力を返しませんでした。もう一度お試しください' };
+    return { ok: false, error: 'AIが結果を返しませんでした。もう一度お試しください' };
   }
+  return { ok: true, input: toolUse.input as Record<string, unknown> };
+}
 
-  const out = toolUse.input as Record<string, unknown>;
+type AdminSupabase = Awaited<ReturnType<typeof requireAdminUser>>['supabase'];
 
-  const title = String(out.title ?? '').trim().slice(0, TITLE_MAX);
-  if (!title) return { ok: false, error: 'タイトルの生成に失敗しました' };
+/** お手本記事（公開済み）を本文テキストにして返す。無ければ空 */
+async function loadExampleArticle(supabase: AdminSupabase): Promise<string> {
+  const { data } = await supabase
+    .from('news')
+    .select('title, description, content')
+    .eq('slug', EXAMPLE_ARTICLE_SLUG)
+    .eq('status', 'published')
+    .order('published_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return '';
+  return [`タイトル：${data.title}`, `説明文：${data.description ?? ''}`, '本文：', tiptapToMarkdown(data.content)].join('\n');
+}
 
-  let slug = sanitizeSlug(String(out.slug ?? ''));
-  if (!slug || !SLUG_PATTERN.test(slug)) {
-    slug = sanitizeSlug(String(out.slug ?? '')) || `news-${Date.now()}`;
-  }
-
-  const description = String(out.description ?? '').trim().slice(0, DESCRIPTION_MAX);
-  const body = Array.isArray(out.body) ? (out.body as AiBlock[]) : [];
-
-  // カテゴリ: 既存 slug に一致すれば流用、なければ新規提案
-  const catSlug = sanitizeSlug(String(out.categorySlug ?? ''));
-  const catLabel = String(out.categoryLabel ?? '').trim() || catSlug;
-  const existing = categoryList.find((c) => c.slug === catSlug);
-  const category: AiDraftCategory = existing
-    ? { mode: 'existing', id: existing.id, slug: existing.slug, label: existing.label }
-    : { mode: 'new', slug: catSlug || sanitizeSlug(catLabel) || 'news', label: catLabel || 'お知らせ' };
-
-  const inlineImagesRaw = Array.isArray(out.inlineImages) ? out.inlineImages : [];
-  const inlineImages = inlineImagesRaw
-    .map((i) => {
-      const o = i as Record<string, unknown>;
-      return { prompt: String(o.prompt ?? '').trim(), alt: String(o.alt ?? '').trim() };
-    })
-    .filter((i) => i.prompt)
-    .slice(0, 2);
-
+/** 参考URL・関連する自社ページの中身を取りに行く（失敗しても生成は止めない） */
+async function loadPageTexts(input: NewsAiInput) {
+  const referenceUrl = input.values.referenceUrl?.trim();
+  const [reference, internal] = await Promise.all([
+    referenceUrl ? fetchUrlText(referenceUrl) : Promise.resolve(null),
+    Promise.all(
+      extractInternalUrls(input.values.internalLinks ?? '').map(async (url) => ({ url, res: await fetchUrlText(url) })),
+    ),
+  ]);
   return {
-    ok: true,
-    draft: {
-      title,
-      slug,
-      description,
-      body,
-      category,
-      thumbnailPrompt: String(out.thumbnailPrompt ?? '').trim(),
-      thumbnailAlt: String(out.thumbnailAlt ?? '').trim(),
-      inlineImages,
-    },
+    referencePageText: reference
+      ? reference.ok
+        ? reference.text
+        : `（自動取得できませんでした: ${reference.error}）`
+      : undefined,
+    internalPageTexts: internal.filter((p) => p.res.ok).map((p) => ({ url: p.url, text: p.res.ok ? p.res.text : '' })),
   };
 }
 
-export type CreateCategoryResult =
-  | { ok: true; id: string; slug: string; label: string }
+function toQuestions(raw: unknown): AiQuestion[] {
+  return parseAiQuestions(raw).map((question) => ({
+    id: crypto.randomUUID(),
+    question,
+    answer: '',
+    resolved: false,
+  }));
+}
+
+export type GenerateNewsArticleResult =
+  | { ok: true; newsId: string }
+  | { ok: false; stopped: true; reason: string }
+  | { ok: false; stopped?: false; error: string };
+
+/**
+ * 担当者の入力から記事の下書きとチェック結果を作り、下書きとして保存する。
+ * 保存後は編集画面（/admin/news/[id]/edit）で西本が確認・修正・公開する。
+ */
+export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNewsArticleResult> {
+  const { supabase } = await requireAdminUser();
+
+  const input = parseNewsAiInput(rawInput);
+  if (!input) return { ok: false, error: '入力内容を読み取れませんでした。画面を再読み込みしてください' };
+  const invalid = validateNewsAiInput(input);
+  if (invalid) return { ok: false, error: invalid };
+
+  // 「0. 最初に判断すること」のうち入力だけで決まるものは、AI を呼ばずに止める
+  const stopReason = getStopReason(input.values);
+  if (stopReason) return { ok: false, stopped: true, reason: stopReason };
+
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return { ok: false, error: 'ANTHROPIC_API_KEY が未設定です（サーバー環境変数を確認してください）' };
+  }
+
+  const [example, pages] = await Promise.all([loadExampleArticle(supabase), loadPageTexts(input)]);
+  const userText = [
+    example ? `# お手本の記事\n${example}` : '',
+    `# 担当者の入力\n${formatNewsAiInput(input, pages)}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const res = await callTool(ARTICLE_TOOL, userText);
+  if (!res.ok) return res;
+  const out = res.input;
+
+  if (out.stop === true) {
+    return { ok: false, stopped: true, reason: String(out.stopReason ?? '').trim() || 'AIが記事を作らないと判断しました' };
+  }
+
+  const title = String(out.title ?? '').trim().slice(0, TITLE_MAX);
+  const body = String(out.body ?? '').trim();
+  if (!title || !body) return { ok: false, error: '記事の生成に失敗しました。もう一度お試しください' };
+
+  const checks: AiCheck[] = parseAiChecks(out.checks);
+
+  // カテゴリー：「その他」などで【要確認】のときは未設定のまま下書き保存する
+  const aiCategory = String(out.category ?? '');
+  const categorySlug = CATEGORY_SLUG_BY_AI_LABEL[aiCategory];
+  let category_id: string | null = null;
+  if (categorySlug) {
+    const { data: cat } = await supabase.from('categories').select('id').eq('slug', categorySlug).maybeSingle();
+    category_id = cat?.id ?? null;
+  }
+  if (!category_id) {
+    checks.unshift({
+      item: 'カテゴリー',
+      status: '要確認',
+      detail: categorySlug
+        ? `カテゴリー「${aiCategory}」が見つからないため未設定です。編集画面で選んでください`
+        : 'カテゴリーが【要確認】のため未設定です。公開する前に編集画面で選んでください',
+    });
+  }
+
+  const thumbIndex = Number(out.thumbnailImage);
+  const thumbnail = Number.isInteger(thumbIndex) && thumbIndex >= 1 ? input.images[thumbIndex - 1] : undefined;
+
+  const baseSlug = sanitizeSlug(String(out.slug ?? '')) || `news-${Date.now()}`;
+  const newsInsert: Omit<TablesInsert<'news'>, 'slug'> = {
+    title,
+    category_id,
+    description: String(out.description ?? '').trim().slice(0, DESCRIPTION_MAX) || null,
+    thumbnail_url: thumbnail?.url ?? null,
+    thumbnail_alt: thumbnail ? String(out.thumbnailAlt ?? '').trim().slice(0, THUMBNAIL_ALT_MAX) || null : null,
+    content: markdownToTiptap(body, input.images),
+    status: 'draft',
+    published_at: null,
+    slug_year: 0, // DB トリガー (news_set_slug_year) で上書きされる
+  };
+
+  // 同じ年に同じスラッグがあれば末尾に番号を付けて保存し直す
+  let newsId: string | null = null;
+  for (let attempt = 1; attempt <= 5 && !newsId; attempt++) {
+    const slug = attempt === 1 ? baseSlug : `${baseSlug.slice(0, SLUG_MAX - 3)}-${attempt}`;
+    if (!SLUG_PATTERN.test(slug)) break;
+    const { data, error } = await supabase.from('news').insert({ ...newsInsert, slug }).select('id').single();
+    if (data) newsId = data.id;
+    else if (error?.code !== '23505') {
+      console.error('[ai-compose] news insert error', error);
+      return { ok: false, error: '下書きの保存に失敗しました' };
+    }
+  }
+  if (!newsId) return { ok: false, error: '同じスラッグの記事が多いため保存できませんでした' };
+
+  const { error: draftError } = await supabase.from('news_ai_drafts').insert({
+    news_id: newsId,
+    input: input as unknown as Json,
+    checks: checks as unknown as Json,
+    questions: toQuestions(out.questions) as unknown as Json,
+    revisions: [],
+  });
+  if (draftError) {
+    console.error('[ai-compose] news_ai_drafts insert error', draftError);
+    // チェック結果を残せない下書きは混乱のもとなので消して、やり直してもらう
+    await supabase.from('news').delete().eq('id', newsId);
+    return { ok: false, error: 'AIチェック結果の保存に失敗しました（DBの更新が済んでいるか確認してください）' };
+  }
+
+  revalidatePath('/admin/news');
+  return { ok: true, newsId };
+}
+
+export type ReviseNewsArticleResult =
+  | { ok: true; changes: string[]; skipped: number }
   | { ok: false; error: string };
 
 /**
- * AI が提案した新カテゴリを、人の承認後に作成して id を返す（リダイレクトしない版）。
- * 既存 saveCategory はフォーム用に redirect するため、AI フロー用に分離。
+ * 足りない項目への回答を受けて、記事の該当箇所だけを直す。
+ * 保存済みの本文に対して番号付きブロックの編集を当てるので、触らない箇所はそのまま残る。
  */
-export async function createCategory(
-  slugInput: string,
-  labelInput: string,
-): Promise<CreateCategoryResult> {
+export async function reviseNewsArticle(
+  newsId: string,
+  answers: { id: string; answer: string }[],
+): Promise<ReviseNewsArticleResult> {
   const { supabase } = await requireAdminUser();
-  const slug = sanitizeSlug(slugInput);
-  const label = (labelInput ?? '').trim();
 
-  if (!slug || !SLUG_PATTERN.test(slug)) {
-    return { ok: false, error: 'スラッグは半角英小文字・数字・ハイフンのみです' };
+  const [{ data: news }, { data: draft }] = await Promise.all([
+    supabase.from('news').select('id, title, description, content, status').eq('id', newsId).maybeSingle(),
+    supabase.from('news_ai_drafts').select('*').eq('news_id', newsId).maybeSingle(),
+  ]);
+  if (!news || !draft) return { ok: false, error: '記事が見つかりません' };
+  if (news.status === 'published') {
+    return { ok: false, error: '公開中の記事は自動で直せません。下書きに戻してからお試しください' };
   }
-  if (!label) {
-    return { ok: false, error: 'カテゴリのラベルを入力してください' };
-  }
-
-  // 表示順は末尾に追加
-  const { data: maxRow } = await supabase
-    .from('categories')
-    .select('display_order')
-    .order('display_order', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const display_order = (maxRow?.display_order ?? 0) + 1;
-
-  const insert: TablesInsert<'categories'> = { slug, label, display_order };
-  const { data, error } = await supabase
-    .from('categories')
-    .insert(insert)
-    .select('id, slug, label')
-    .single();
-
-  if (error || !data) {
-    if (error?.code === '23505') {
-      return { ok: false, error: '同じスラッグのカテゴリーが既に存在します' };
-    }
-    console.error('[ai-compose] createCategory error', error);
-    return { ok: false, error: 'カテゴリーの作成に失敗しました' };
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return { ok: false, error: 'ANTHROPIC_API_KEY が未設定です（サーバー環境変数を確認してください）' };
   }
 
-  return { ok: true, id: data.id, slug: data.slug, label: data.label };
+  const input = parseNewsAiInput(draft.input);
+  if (!input) return { ok: false, error: '担当者の入力を読み取れませんでした' };
+
+  const questions = parseStoredQuestions(draft.questions);
+  const answerById = new Map(answers.map((a) => [a.id, a.answer.trim()]));
+  const answered = questions.filter((q) => !q.resolved && answerById.get(q.id));
+  if (answered.length === 0) return { ok: false, error: '回答を1つ以上入力してください' };
+
+  const userText = [
+    NEWS_AI_REVISION_INSTRUCTIONS,
+    `# 担当者の入力\n${formatNewsAiInput(input)}`,
+    `# いまの記事\nタイトル：${news.title}\n説明文：${news.description ?? ''}\n本文：\n${tiptapToNumberedBlocks(news.content)}`,
+    `# 西本の回答\n${answered.map((q) => `■${q.question}\n${answerById.get(q.id)}`).join('\n')}`,
+  ].join('\n\n');
+
+  const res = await callTool(REVISION_TOOL, userText);
+  if (!res.ok) return res;
+  const out = res.input;
+
+  const edits = parseEdits(out.edits);
+  const { doc, applied, skipped } = applyBlockEdits(news.content, edits, input.images);
+  const changes = Array.isArray(out.changes) ? out.changes.map((c) => String(c)).filter(Boolean) : [];
+
+  // updated_at は編集画面のフォームを作り直すキーにも使うので明示的に更新する
+  const update: { content: Json; updated_at: string; title?: string; description?: string } = {
+    content: doc,
+    updated_at: new Date().toISOString(),
+  };
+  const newTitle = String(out.title ?? '').trim().slice(0, TITLE_MAX);
+  const newDescription = String(out.description ?? '').trim().slice(0, DESCRIPTION_MAX);
+  if (newTitle) update.title = newTitle;
+  if (newDescription) update.description = newDescription;
+
+  const { error: newsError } = await supabase.from('news').update(update).eq('id', newsId);
+  if (newsError) {
+    console.error('[ai-compose] revise news update error', newsError);
+    return { ok: false, error: '記事の更新に失敗しました' };
+  }
+
+  // 答えた質問は回答付きで残し、未回答の質問は AI が返した「まだ足りない項目」で置き換える
+  const nextQuestions: AiQuestion[] = [
+    ...questions.filter((q) => q.resolved),
+    ...answered.map((q) => ({ ...q, answer: answerById.get(q.id) ?? '', resolved: true })),
+    ...toQuestions(out.questions),
+  ];
+
+  const revision: AiRevision = {
+    at: new Date().toISOString(),
+    answers: answered.map((q) => ({ question: q.question, answer: answerById.get(q.id) ?? '' })),
+    changes,
+    skippedEdits: skipped.length,
+  };
+  const prevRevisions = parseStoredRevisions(draft.revisions);
+
+  const { error: draftError } = await supabase
+    .from('news_ai_drafts')
+    .update({
+      checks: parseAiChecks(out.checks) as unknown as Json,
+      questions: nextQuestions as unknown as Json,
+      revisions: [...prevRevisions, revision] as unknown as Json,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('news_id', newsId);
+  if (draftError) {
+    console.error('[ai-compose] revise draft update error', draftError);
+    return { ok: false, error: '記事は直しましたが、チェック結果の保存に失敗しました' };
+  }
+
+  revalidatePath(`/admin/news/${newsId}/edit`);
+  revalidatePath('/admin/news');
+  return { ok: true, changes: changes.length > 0 ? changes : applied.length > 0 ? ['本文を直しました'] : [], skipped: skipped.length };
+}
+
+function parseEdits(raw: unknown): BlockEdit[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): BlockEdit[] => {
+    if (!item || typeof item !== 'object') return [];
+    const e = item as Record<string, unknown>;
+    const block = Number(e.block);
+    const text = typeof e.text === 'string' ? e.text : '';
+    if (e.op === 'delete') return [{ op: 'delete', block }];
+    if ((e.op === 'replace' || e.op === 'insert_after') && text.trim()) return [{ op: e.op, block, text }];
+    return [];
+  });
 }

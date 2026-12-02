@@ -1,0 +1,192 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（内部ツール）のため fluid は使わず、既存の管理画面と同じ固定値で揃える。
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-white);
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.subTitle {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.checkList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkItem {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg);
+
+  .badge {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: var(--border-radius-sm);
+    font-size: 11px;
+    font-weight: var(--font-weight-bold);
+    background: var(--color-gray-300);
+    color: var(--color-black);
+  }
+
+  &[data-status='needs-check'] .badge {
+    background: var(--color-primary);
+    color: var(--color-white);
+  }
+
+  @include sp {
+    flex-direction: column;
+  }
+}
+
+.checkName {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.checkDetail {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-black);
+  white-space: pre-wrap;
+}
+
+.details {
+  font-size: 13px;
+
+  summary {
+    cursor: pointer;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-black);
+  }
+
+  > .checkList,
+  > .revision,
+  > .input {
+    margin-top: 10px;
+  }
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.questionLabel {
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.6;
+  color: var(--color-black);
+}
+
+.textarea {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--border-radius-sm);
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.7;
+  color: var(--color-black);
+  background: var(--color-white);
+  resize: vertical;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+}
+
+.actions {
+  display: flex;
+}
+
+.button {
+  padding: 10px 20px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-primary);
+  color: var(--color-white);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-primary);
+}
+
+.result,
+.revision {
+  padding: 10px 12px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-black);
+
+  ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+}
+
+.revision + .revision {
+  margin-top: 8px;
+}
+
+.input {
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  color: var(--color-black);
+}

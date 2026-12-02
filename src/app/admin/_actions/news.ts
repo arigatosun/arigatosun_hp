@@ -29,7 +29,8 @@ const THUMBNAIL_ALT_MAX = 150;
 interface ParsedForm {
   title: string;
   slug: string;
-  category_id: string;
+  // 下書きの間は未設定（null）を許す。公開時は必須（DB の CHECK 制約とも一致）
+  category_id: string | null;
   thumbnail_url: string | null;
   thumbnail_alt: string | null;
   description: string | null;
@@ -97,8 +98,8 @@ function parseForm(formData: FormData): { value: ParsedForm } | { fieldErrors: P
     fieldErrors.slug = '半角英小文字・数字・ハイフンのみ使用できます（先頭末尾はハイフン不可）';
   }
 
-  if (!category_id) {
-    fieldErrors.category_id = 'カテゴリーを選択してください';
+  if (!category_id && intent === 'publish') {
+    fieldErrors.category_id = '公開するにはカテゴリーを選択してください';
   }
 
   if (published_at_raw && Number.isNaN(Date.parse(published_at_raw))) {
@@ -133,7 +134,7 @@ function parseForm(formData: FormData): { value: ParsedForm } | { fieldErrors: P
     value: {
       title,
       slug,
-      category_id,
+      category_id: category_id || null,
       thumbnail_url,
       thumbnail_alt: thumbnail_alt_raw || null,
       description: description_raw || null,

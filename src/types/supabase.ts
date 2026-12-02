@@ -43,7 +43,7 @@ export type Database = {
       }
       news: {
         Row: {
-          category_id: string
+          category_id: string | null
           content: Json
           created_at: string
           description: string | null
@@ -58,7 +58,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
-          category_id: string
+          category_id?: string | null
           content?: Json
           created_at?: string
           description?: string | null
@@ -73,7 +73,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          category_id?: string
+          category_id?: string | null
           content?: Json
           created_at?: string
           description?: string | null
@@ -93,6 +93,44 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      news_ai_drafts: {
+        Row: {
+          checks: Json
+          created_at: string
+          input: Json
+          news_id: string
+          questions: Json
+          revisions: Json
+          updated_at: string
+        }
+        Insert: {
+          checks?: Json
+          created_at?: string
+          input: Json
+          news_id: string
+          questions?: Json
+          revisions?: Json
+          updated_at?: string
+        }
+        Update: {
+          checks?: Json
+          created_at?: string
+          input?: Json
+          news_id?: string
+          questions?: Json
+          revisions?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "news_ai_drafts_news_id_fkey"
+            columns: ["news_id"]
+            isOneToOne: true
+            referencedRelation: "news"
             referencedColumns: ["id"]
           },
         ]
