@@ -395,7 +395,7 @@ const KIND_EXTRA_DEFS: Record<NewsArticleKind, KindExtra[]> = {
       id: 'relatedAwards',
       label: '関連する受賞歴',
       placeholder:
-        '同じく弊社CDO 西本がデザインした公式キャラクター「つけもん」が、つけものキャラクターデザインコンペ 2025で最優秀賞',
+        '同じく弊社がデザインした公式キャラクター「つけもん」が、つけものキャラクターデザインコンペ 2025で最優秀賞',
     },
   ],
   company: [
