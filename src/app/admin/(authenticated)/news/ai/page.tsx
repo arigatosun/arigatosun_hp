@@ -21,7 +21,6 @@ export default function NewsAiComposePage() {
       <p className={styles.lead}>
         担当者が下の欄を埋めて「AIで生成する」を押すと、AIが記事の下書きと公開前のチェック結果を作り、
         下書きとして保存します。編集画面でチェック結果と足りない項目を確認・修正してから公開してください。
-        「公開する」は西本さんが押す運用です。
       </p>
       <AiComposer />
     </div>

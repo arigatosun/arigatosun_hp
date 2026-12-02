@@ -74,7 +74,7 @@ const CHECKS_SCHEMA = {
 
 const QUESTIONS_SCHEMA = {
   type: 'array',
-  description: '足りない項目（担当者か西本に聞く短い質問）',
+  description: '足りない項目（担当者か確認する人に聞く短い質問）',
   items: { type: 'string' },
 } as const;
 
@@ -212,7 +212,7 @@ export type GenerateNewsArticleResult =
 
 /**
  * 担当者の入力から記事の下書きとチェック結果を作り、下書きとして保存する。
- * 保存後は編集画面（/admin/news/[id]/edit）で西本が確認・修正・公開する。
+ * 保存後は編集画面（/admin/news/[id]/edit）で確認する人が確認・修正・公開する。
  */
 export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNewsArticleResult> {
   const { supabase } = await requireAdminUser();
@@ -356,7 +356,7 @@ export async function reviseNewsArticle(
     NEWS_AI_REVISION_INSTRUCTIONS,
     `# 担当者の入力\n${formatNewsAiInput(input)}`,
     `# いまの記事\nタイトル：${news.title}\n説明文：${news.description ?? ''}\n本文：\n${tiptapToNumberedBlocks(news.content)}`,
-    `# 西本の回答\n${answered.map((q) => `■${q.question}\n${answerById.get(q.id)}`).join('\n')}`,
+    `# 確認する人の回答\n${answered.map((q) => `■${q.question}\n${answerById.get(q.id)}`).join('\n')}`,
   ].join('\n\n');
 
   const res = await callTool(REVISION_TOOL, userText);
