@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
 import AiComposer from '../_components/AiComposer';
 import styles from './page.module.scss';
 
@@ -8,13 +7,7 @@ export const metadata: Metadata = {
   title: 'AIで作成',
 };
 
-export default async function NewsAiComposePage() {
-  const supabase = await createClient();
-  const { data: categories } = await supabase
-    .from('categories')
-    .select('*')
-    .order('display_order', { ascending: true });
-
+export default function NewsAiComposePage() {
   return (
     <div className={styles.root}>
       <nav className={styles.breadcrumb} aria-label="パンくず">
@@ -26,11 +19,10 @@ export default async function NewsAiComposePage() {
       </nav>
       <h1 className={styles.title}>AIでニュースを作成</h1>
       <p className={styles.lead}>
-        伝えたい内容・素材（メモ・議事録・プレス文・箇条書き等）を貼り付けて「AIで生成」を押すと、
-        SEO最適化されたタイトル・スラッグ・カテゴリ・説明文・本文をまとめて下書きします。
-        生成後は通常のフォームで確認・編集してから公開してください。
+        担当者が下の欄を埋めて「AIで生成する」を押すと、AIが記事の下書きと公開前のチェック結果を作り、
+        下書きとして保存します。編集画面でチェック結果と足りない項目を確認・修正してから公開してください。
       </p>
-      <AiComposer initialCategories={categories ?? []} />
+      <AiComposer />
     </div>
   );
 }

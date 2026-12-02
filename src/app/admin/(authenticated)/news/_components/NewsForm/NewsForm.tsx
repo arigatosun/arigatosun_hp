@@ -278,12 +278,11 @@ export default function NewsForm({ news, categories, initialValues }: NewsFormPr
 
       <div className={styles.field}>
         <label htmlFor="category_id" className={styles.label}>
-          カテゴリー <span className={styles.required}>必須</span>
+          カテゴリー <span className={styles.required}>公開時は必須</span>
         </label>
         <select
           id="category_id"
           name="category_id"
-          required
           defaultValue={init.category_id}
           className={styles.select}
         >

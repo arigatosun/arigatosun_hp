@@ -2,8 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { formatNewsAiInput, parseNewsAiInput } from '@/lib/news/ai-compose-input';
+import { parseAiChecks, parseStoredQuestions, parseStoredRevisions } from '@/lib/news/ai-review';
 import { deleteNews } from '../../../../_actions/news';
 import NewsForm from '../../_components/NewsForm';
+import AiReviewPanel from '../../_components/AiReviewPanel';
 import ConfirmForm from '../../../../_components/ConfirmForm';
 import PendingSubmitButton from '../../../../_components/PendingSubmitButton';
 import StatusBadge, { resolveDisplayStatus } from '../../_components/StatusBadge';
@@ -11,7 +14,7 @@ import styles from './page.module.scss';
 
 interface EditPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string; saved?: string }>;
+  searchParams: Promise<{ created?: string; saved?: string; ai?: string }>;
 }
 
 export async function generateMetadata({ params }: EditPageProps): Promise<Metadata> {
@@ -25,21 +28,26 @@ export async function generateMetadata({ params }: EditPageProps): Promise<Metad
 
 export default async function NewsEditPage({ params, searchParams }: EditPageProps) {
   const { id } = await params;
-  const { created, saved } = await searchParams;
+  const { created, saved, ai } = await searchParams;
 
   const supabase = await createClient();
 
-  const [{ data: news, error: newsError }, { data: categories }] = await Promise.all([
+  const [{ data: news, error: newsError }, { data: categories }, { data: aiDraft }] = await Promise.all([
     supabase.from('news').select('*').eq('id', id).single(),
     supabase.from('categories').select('*').order('display_order', { ascending: true }),
+    supabase.from('news_ai_drafts').select('*').eq('news_id', id).maybeSingle(),
   ]);
 
   if (newsError || !news) {
     notFound();
   }
 
+  const aiInput = aiDraft ? parseNewsAiInput(aiDraft.input) : null;
+
   const successMessage =
-    created === '1'
+    ai === '1'
+      ? 'AIが記事の下書きを作り、下書きとして保存しました。AIチェックの結果を確認してください。'
+      : created === '1'
       ? '記事を作成しました。続けて編集できます。'
       : saved === 'published'
         ? '公開設定と変更内容を保存しました。'
@@ -76,7 +84,19 @@ export default async function NewsEditPage({ params, searchParams }: EditPagePro
         </p>
       )}
 
-      <NewsForm news={news} categories={categories ?? []} />
+      {aiDraft && (
+        <AiReviewPanel
+          newsId={news.id}
+          isPublished={news.status === 'published'}
+          checks={parseAiChecks(aiDraft.checks)}
+          questions={parseStoredQuestions(aiDraft.questions)}
+          revisions={parseStoredRevisions(aiDraft.revisions)}
+          inputText={aiInput ? formatNewsAiInput(aiInput) : ''}
+        />
+      )}
+
+      {/* AI の部分修正で本文が更新されたらフォームを作り直して最新の内容を表示する */}
+      <NewsForm key={news.updated_at} news={news} categories={categories ?? []} />
 
       <section className={styles.dangerZone}>
         <h2 className={styles.dangerTitle}>危険な操作</h2>
