@@ -1,0 +1,203 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（内部ツール）のため fluid は使わず、既存の管理画面と同じ固定値で揃える。
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1080px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.breadcrumbLink {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
+.breadcrumbSep {
+  opacity: 0.5;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--color-black);
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tocLink {
+  padding: 6px 14px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--color-black);
+  text-decoration: none;
+  transition: color var(--transition-base), border-color var(--transition-base);
+
+  &:hover {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+  }
+}
+
+// 担当者・確認する人を横に並べる（SP は縦積み）
+.roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+
+  @include sp {
+    grid-template-columns: 1fr;
+  }
+}
+
+.role,
+.tips {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-white);
+  scroll-margin-top: 80px;
+}
+
+.roleTitle {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--color-primary);
+  font-size: 17px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.roleLead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.stepNo {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+}
+
+.stepText {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.6;
+  color: var(--color-black);
+}
+
+.notes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.caution {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-bg);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.7;
+  color: var(--color-black);
+}
+
+.roleLink {
+  align-self: flex-start;
+  font-size: 13px;
+  color: var(--color-link-blue);
+  transition: color var(--transition-base);
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
+.tipList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+
+  @include sp {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tip {
+  padding: 12px 14px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg);
+}
+
+.tipTitle {
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.tipBody {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-black);
+}

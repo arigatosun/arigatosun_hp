@@ -38,6 +38,9 @@ export default async function NewsAiQuestionsPage({ params }: QuestionsPageProps
       </nav>
       <h1 className={styles.title}>足りない項目に答える</h1>
       <p className={styles.articleTitle}>記事：{news.title || '(タイトル未設定)'}</p>
+      <Link href="/admin/news/guide#writer" className={styles.guideLink}>
+        使い方を見る
+      </Link>
       <AiAnswerStep newsId={news.id} questions={openQuestions} />
     </div>
   );

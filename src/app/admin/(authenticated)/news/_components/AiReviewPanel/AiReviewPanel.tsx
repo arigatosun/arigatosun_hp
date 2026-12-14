@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { chatReviseNewsArticle, undoNewsRevision } from '../../../../_actions/ai-compose';
 import { getUndoableRevision, type AiCheck, type AiQuestion, type AiRevision, type AiRevisionDiff } from '@/lib/news/ai-review';
@@ -77,7 +78,10 @@ export default function AiReviewPanel({
     <section className={styles.root} aria-label="AIチェックの結果">
       <h2 className={styles.title}>AIチェックの結果</h2>
       <p className={styles.note}>
-        要確認 {needsCheck.length} 件 / OK {okChecks.length} 件。内容を確かめてから「公開する」を押してください。
+        要確認 {needsCheck.length} 件 / OK {okChecks.length} 件。内容を確かめてから「公開する」を押してください。{' '}
+        <Link href="/admin/news/guide#reviewer" className={styles.guideLink}>
+          使い方を見る
+        </Link>
       </p>
 
       {needsCheck.length > 0 && (

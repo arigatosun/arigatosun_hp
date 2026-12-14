@@ -56,6 +56,9 @@ export default async function NewsListPage({ searchParams }: NewsListPageProps) 
       <header className={styles.header}>
         <h1 className={styles.title}>ニュース管理</h1>
         <div className={styles.headerActions}>
+          <Link href="/admin/news/guide" className={styles.guideLink}>
+            AIで作成の使い方
+          </Link>
           <Link href="/admin/news/ai" className={styles.aiButton}>
             ✦ AIで作成
           </Link>
