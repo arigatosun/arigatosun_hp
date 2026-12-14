@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getAllWorks: vi.fn() }));
-vi.mock('@/data/works', () => ({ getAllWorks: mocks.getAllWorks }));
+vi.mock('@/lib/works/queries', () => ({ getAllWorks: mocks.getAllWorks }));
 vi.mock('@/lib/webmcp/runtime-config', () => ({ getWebMcpRuntimeConfig: () => Promise.resolve({ readToolsEnabled: true }) }));
 
 import { POST } from './route';

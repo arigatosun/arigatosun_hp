@@ -1,5 +1,5 @@
 // WorkItem 型定義
-// WorksSection / 将来の Works 一覧・詳細ページで共有
+// WorksSection / Works 一覧・詳細ページで共有（データは Supabase の works テーブル。src/lib/works/）
 
 export type WorkDetail = {
   label: string;
@@ -15,6 +15,9 @@ export type WorksCategory =
   | 'DESIGN / BRANDING'
   | 'IP / CREATIVE'
   | 'CREATIVE PROJECT';
+
+/** 実績の形（関連実績の選び方と見出しに使う） */
+export type WorkKind = 'development' | 'design' | 'both';
 
 export type WorkItem = {
   id: string;

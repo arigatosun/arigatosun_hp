@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { getAllWorks, getWorkBySlug } from '@/data/works';
-import { getWorkDetailBySlug } from '@/data/works-detail';
+import { getAllWorks, getRelatedWorks, getWorkBySlug, getWorkDetailBySlug } from '@/lib/works/queries';
 import WorkDetailHero from '@/components/ui/WorkDetailHero';
 import WorkLeadBlock from '@/components/ui/WorkLeadBlock';
 import WorkPageTitle from '@/components/ui/WorkPageTitle';
@@ -26,6 +25,9 @@ import styles from './page.module.scss';
 type PageParams = {
   params: Promise<{ slug: string }>;
 };
+
+// 実績は Supabase の works テーブルから読む。管理画面での更新を60秒以内に反映する
+export const revalidate = 60;
 
 export async function generateStaticParams() {
   const works = await getAllWorks();
@@ -67,8 +69,8 @@ export default async function WorkDetailPage({ params }: PageParams) {
   if (!work) notFound();
 
   const detail = await getWorkDetailBySlug(slug);
-  const works = await getAllWorks();
-  const relatedWorks = works.filter((item) => item.id !== slug).slice(0, 3);
+  // 関連実績：管理画面で選んだもの → 形が近い実績の順で3件。見出しも実績の形に合わせる
+  const { works: relatedWorks, subtitle: relatedSubtitle } = await getRelatedWorks(slug);
 
   // パターンB（アーカイブ）はスライダーカードのループ構成
   if (detail && detail.pattern === 'archive') {
@@ -78,6 +80,7 @@ export default async function WorkDetailPage({ params }: PageParams) {
           lead={detail.lead}
           entries={detail.entries}
           relatedWorks={relatedWorks}
+          relatedSubtitle={relatedSubtitle}
         />
       </div>
     );
@@ -186,7 +189,7 @@ export default async function WorkDetailPage({ params }: PageParams) {
         } else if (block.type === 'appBadges') {
           node = <WorkAppBadges badges={block.badges} />;
         } else if (block.type === 'relatedWorks') {
-          node = <WorkRelatedSection works={relatedWorks} />;
+          node = <WorkRelatedSection works={relatedWorks} subtitle={relatedSubtitle} />;
         }
 
         return (

@@ -4,6 +4,8 @@ import type { WorkItem } from '@/types/work';
 
 type WorkRelatedSectionProps = {
   works: readonly WorkItem[];
+  /** 見出しの英字（実績の形に合わせる） */
+  subtitle: string;
 };
 
 /**
@@ -13,6 +15,7 @@ type WorkRelatedSectionProps = {
  */
 export default function WorkRelatedSection({
   works,
+  subtitle,
 }: WorkRelatedSectionProps) {
   const caseStudies: ServiceCaseStudy[] = works.map((w) => ({
     id: w.id,
@@ -22,5 +25,5 @@ export default function WorkRelatedSection({
     thumbnail: w.image,
   }));
 
-  return <ServiceCaseStudies caseStudies={caseStudies} />;
+  return <ServiceCaseStudies caseStudies={caseStudies} subtitle={subtitle} />;
 }

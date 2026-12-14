@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAllWorks } from '@/data/works';
+import { getAllWorks } from '@/lib/works/queries';
 import { SITE_URL } from '@/lib/site';
 import { getWebMcpRuntimeConfig } from '@/lib/webmcp/runtime-config';
 import { HttpInputError, readJsonObject } from '@/lib/http/read-json';

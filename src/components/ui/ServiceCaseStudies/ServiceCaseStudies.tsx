@@ -8,11 +8,14 @@ import styles from './ServiceCaseStudies.module.scss';
 
 type ServiceCaseStudiesProps = {
   caseStudies: ServiceCaseStudy[];
+  /** 見出しの英字。実績詳細の関連実績では実績の形に合わせて渡す */
+  subtitle?: string;
 };
 
 /** 実績・事例セクション（3カード / 各カードは /works/&lt;id&gt; への詳細リンク） */
 export default function ServiceCaseStudies({
   caseStudies,
+  subtitle = 'DESIGN & BRANDING SCOPE',
 }: ServiceCaseStudiesProps) {
   return (
     <section className={styles.section}>
@@ -24,7 +27,7 @@ export default function ServiceCaseStudies({
           height: 58,
         }}
         title="実績・事例"
-        subtitle="DESIGN & BRANDING SCOPE"
+        subtitle={subtitle}
         size="service-detail"
       />
       <ul className={styles.list}>

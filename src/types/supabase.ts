@@ -135,6 +135,164 @@ export type Database = {
           },
         ]
       }
+      works: {
+        Row: {
+          body: Json | null
+          card: Json
+          catchcopy: string | null
+          categories: string[]
+          client_name: string
+          client_name_en: string | null
+          created_at: string
+          credit: Json | null
+          description: string | null
+          display_order: number
+          hero: Json | null
+          id: string
+          interview_slug: string | null
+          kind: string
+          legacy_layout: Json | null
+          links: Json
+          project_name: string | null
+          published_at: string | null
+          related_work_ids: string[]
+          slug: string
+          status: string
+          summary: string | null
+          updated_at: string
+        }
+        Insert: {
+          body?: Json | null
+          card?: Json
+          catchcopy?: string | null
+          categories?: string[]
+          client_name?: string
+          client_name_en?: string | null
+          created_at?: string
+          credit?: Json | null
+          description?: string | null
+          display_order?: number
+          hero?: Json | null
+          id?: string
+          interview_slug?: string | null
+          kind: string
+          legacy_layout?: Json | null
+          links?: Json
+          project_name?: string | null
+          published_at?: string | null
+          related_work_ids?: string[]
+          slug: string
+          status?: string
+          summary?: string | null
+          updated_at?: string
+        }
+        Update: {
+          body?: Json | null
+          card?: Json
+          catchcopy?: string | null
+          categories?: string[]
+          client_name?: string
+          client_name_en?: string | null
+          created_at?: string
+          credit?: Json | null
+          description?: string | null
+          display_order?: number
+          hero?: Json | null
+          id?: string
+          interview_slug?: string | null
+          kind?: string
+          legacy_layout?: Json | null
+          links?: Json
+          project_name?: string | null
+          published_at?: string | null
+          related_work_ids?: string[]
+          slug?: string
+          status?: string
+          summary?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      work_archive_entries: {
+        Row: {
+          body: Json
+          card_aspect: string | null
+          created_at: string
+          credit: Json
+          display_order: number
+          extended: boolean
+          heading: string
+          id: string
+          images: Json
+          published_at: string | null
+          source_work_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          body?: Json
+          card_aspect?: string | null
+          created_at?: string
+          credit?: Json
+          display_order?: number
+          extended?: boolean
+          heading?: string
+          id?: string
+          images?: Json
+          published_at?: string | null
+          source_work_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          body?: Json
+          card_aspect?: string | null
+          created_at?: string
+          credit?: Json
+          display_order?: number
+          extended?: boolean
+          heading?: string
+          id?: string
+          images?: Json
+          published_at?: string | null
+          source_work_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_archive_entries_source_work_id_fkey"
+            columns: ["source_work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_options: {
+        Row: {
+          created_at: string
+          display_order: number
+          id: string
+          kind: string
+          label: string
+        }
+        Insert: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          kind: string
+          label: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          kind?: string
+          label?: string
+        }
+        Relationships: []
+      }
       arigato_chat_logs: {
         Row: {
           char_count: number

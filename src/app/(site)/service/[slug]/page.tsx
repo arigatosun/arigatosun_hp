@@ -17,7 +17,7 @@ import {
   SERVICE_DETAIL_SLUGS,
   SERVICE_NAV,
 } from '@/data/service-detail';
-import { getAllWorks } from '@/data/works';
+import { getAllWorks } from '@/lib/works/queries';
 import type { ServiceCaseStudy } from '@/types/service';
 import styles from './page.module.scss';
 
@@ -28,6 +28,9 @@ type PageParams = {
 export function generateStaticParams() {
   return SERVICE_DETAIL_SLUGS.map((slug) => ({ slug }));
 }
+
+// 実績は Supabase の works テーブルから読む。管理画面での更新を60秒以内に反映する
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
