@@ -12,7 +12,10 @@ import MessageSection from '@/components/ui/MessageSection';
 import GlobalCanvasLoader from '@/components/three/GlobalCanvasLoader';
 import HeroResponsiveCharacter from '@/components/three/HeroResponsiveCharacter';
 import type { Metadata } from 'next';
-import { getAllWorks } from '@/data/works';
+import { getAllWorks } from '@/lib/works/queries';
+
+// 実績は Supabase の works テーブルから読む。管理画面での更新を60秒以内に反映する
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },

@@ -8,12 +8,15 @@ type WorkArchiveProps = {
   lead: { heading: string; body: string[] };
   entries: ArchiveEntry[];
   relatedWorks: readonly WorkItem[];
+  /** 関連実績の見出し（実績の形に合わせる） */
+  relatedSubtitle: string;
 };
 
 export default function WorkArchive({
   lead,
   entries,
   relatedWorks,
+  relatedSubtitle,
 }: WorkArchiveProps) {
   return (
     <div className={styles.archive}>
@@ -45,7 +48,7 @@ export default function WorkArchive({
       </div>
 
       <div className={styles.related}>
-        <WorkRelatedSection works={relatedWorks} />
+        <WorkRelatedSection works={relatedWorks} subtitle={relatedSubtitle} />
       </div>
     </div>
   );

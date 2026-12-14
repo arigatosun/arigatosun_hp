@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getAllWorks } from '@/data/works';
+import { getAllWorks } from '@/lib/works/queries';
 import { SERVICE_DETAIL_SLUGS } from '@/data/service-detail';
 import { getAllMemberSlugs } from '@/data/members';
 import { getPublishedNewsParams } from '@/lib/news/queries';

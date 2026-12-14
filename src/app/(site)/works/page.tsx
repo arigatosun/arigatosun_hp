@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import WorksListSection from '@/components/ui/WorksListSection';
-import { getAllWorks } from '@/data/works';
+import { getAllWorks } from '@/lib/works/queries';
 import styles from './page.module.scss';
+
+// 実績は Supabase の works テーブルから読む。管理画面での更新を60秒以内に反映する
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Works',
