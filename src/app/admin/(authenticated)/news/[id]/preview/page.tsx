@@ -64,8 +64,6 @@ export default async function NewsPreviewPage({ params }: PreviewPageProps) {
           {news.categories?.label && <span className={styles.category}>#{news.categories.label}</span>}
         </p>
 
-        {news.description && <p className={styles.description}>{news.description}</p>}
-
         <div className={styles.body} dangerouslySetInnerHTML={{ __html: contentHtml }} />
       </article>
     </div>

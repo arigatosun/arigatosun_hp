@@ -450,4 +450,4 @@ export function getArticleKindLabel(kind: string): string | undefined {
 export const IMAGE_CONSENT_OPTIONS = ['人は写っていない', '済', '未'] as const;
 export type ImageConsent = (typeof IMAGE_CONSENT_OPTIONS)[number];
 
-export const IMAGE_DESCRIPTION_PLACEHOLDER = 'セミナーの告知画像';
+export const IMAGE_DESCRIPTION_PLACEHOLDER = 'セミナーの告知チラシ（表）';

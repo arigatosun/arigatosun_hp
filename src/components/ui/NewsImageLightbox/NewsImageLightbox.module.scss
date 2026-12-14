@@ -1,0 +1,44 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include fluid(padding, 16, 48, 390, 1920);
+  background: var(--color-black-rgba-85);
+  cursor: zoom-out;
+}
+
+// 画像は切り取らず、画面に収まる大きさで元の縦横比のまま表示する
+.image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.close {
+  position: absolute;
+  @include fluid(top, 8, 16, 390, 1920);
+  @include fluid(right, 8, 16, 390, 1920);
+  @include fluid(width, 40, 48, 390, 1920);
+  @include fluid(height, 40, 48, 390, 1920);
+  border: 0;
+  background: transparent;
+  color: var(--color-white);
+  font-family: var(--font-en);
+  @include fluid(font-size, 28, 36, 390, 1920);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--transition-base);
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}

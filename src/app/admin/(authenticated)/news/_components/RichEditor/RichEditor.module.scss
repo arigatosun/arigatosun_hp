@@ -113,6 +113,25 @@
       display: block;
     }
 
+    // 「画像2枚を横に並べる」ブロック（公開側は PC 2列・SP 縦積み）
+    div[data-news-pair] {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      align-items: start;
+      gap: 12px;
+      padding: 8px;
+      border: 1px dashed var(--color-gray-300);
+      border-radius: 6px;
+
+      figure {
+        margin: 0;
+      }
+
+      &.ProseMirror-selectednode {
+        outline: 2px solid var(--color-primary);
+      }
+    }
+
     table {
       border-collapse: collapse;
       table-layout: fixed;

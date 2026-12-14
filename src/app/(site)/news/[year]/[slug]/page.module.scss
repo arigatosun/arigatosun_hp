@@ -270,21 +270,22 @@
     margin-top: 0;
   }
 
-  // ── 本文中の画像（render.ts が縦横比で振り分け）──
-  // 長方形(横長) → 全幅。正方形 → 半幅グリッド（連続分は 2 列・1 枚なら左半分）。
-  figure[data-news-img='wide'],
-  [data-news-grid] {
+  // ── 本文中の画像（render-blocks.ts）──
+  // 切り取らず、本文の幅に合わせて元の縦横比のまま全体を表示する（高さは画像なり）。
+  // 「画像2枚を横に並べる」ブロックは PC 2列・SP 縦積み。クリックで1枚ずつ拡大（NewsImageLightbox）。
+  figure[data-news-img='single'],
+  [data-news-pair] {
     @include fluid(margin-top, 40, 100, 390, 1920); // メディアブロック前の余白（Figma 100）
   }
 
   // 先頭がメディアの場合は上余白を相殺（属性セレクタは specificity が高いので個別指定）。
-  figure[data-news-img='wide']:first-child,
-  [data-news-grid]:first-child {
+  figure[data-news-img='single']:first-child,
+  [data-news-pair]:first-child {
     margin-top: 0;
   }
 
-  figure[data-news-img='wide'] {
-    margin-bottom: 0;
+  figure[data-news-img] {
+    margin: 0;
     width: 100%;
 
     img {
@@ -292,30 +293,18 @@
       width: 100%;
       height: auto;
       border-radius: 0;
+      cursor: zoom-in;
     }
   }
 
-  [data-news-grid] {
+  [data-news-pair] {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    @include fluid(gap, 16, 40, 390, 1920); // Figma 正方形間 gap 40
+    align-items: start;
+    @include fluid(gap, 16, 40, 390, 1920); // Figma 画像間 gap 40
 
     @include sp {
       grid-template-columns: 1fr; // SP は縦積み・全幅
-    }
-
-    figure[data-news-img='square'] {
-      margin: 0;
-      aspect-ratio: 1 / 1;
-      overflow: hidden;
-
-      img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: 0;
-      }
     }
   }
 

@@ -67,14 +67,6 @@
   }
 }
 
-.descriptionPreview {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-family: 'Noto Sans JP', var(--font-jp);
-  @include fluid(font-size, 13, 15, 390, 1920);
-  line-height: 1.8;
-}
-
 .empty {
   max-width: 640px;
   margin: 64px auto 0;

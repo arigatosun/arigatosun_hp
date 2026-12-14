@@ -13,8 +13,8 @@ interface ToolbarProps {
 
 /**
  * 画像 URL から実寸（naturalWidth / naturalHeight）を読み取る。
- * 公開側がこの縦横比で「全幅(長方形) / 半幅グリッド(正方形)」を自動振り分けする。
- * 失敗時は null（寸法なし＝公開側は全幅にフォールバック）。
+ * 公開側は width / height を画像の縦横比の確保（レイアウトのずれ防止）に使う。
+ * 失敗時は null（寸法なし）。
  */
 function getImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
@@ -67,6 +67,45 @@ export default function Toolbar({ editor, onBusyChange }: ToolbarProps) {
           } else {
             setUploadError(result.error);
           }
+        } catch {
+          setUploadError('画像の処理に失敗しました。時間をおいて再度お試しください。');
+        } finally {
+          setIsUploading(false);
+        }
+      })();
+    };
+    input.click();
+  };
+
+  // 「画像2枚を横に並べる」ブロック：2枚選んでアップロードし、1つのブロックとして挿入する
+  const handleImagePair = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/jpeg,image/png,image/webp,image/gif';
+    input.multiple = true;
+    input.onchange = () => {
+      const files = Array.from(input.files ?? []);
+      if (files.length !== 2) {
+        setUploadError('横に並べる画像を2枚選んでください（Ctrl / ⌘ を押しながら2枚選べます）。');
+        return;
+      }
+      setUploadError(null);
+      setIsUploading(true);
+      void (async () => {
+        try {
+          const images = [];
+          for (const file of files) {
+            const formData = new FormData();
+            formData.append('file', file);
+            const result = await uploadNewsImage(formData);
+            if (!result.ok) {
+              setUploadError(`${file.name}: ${result.error}`);
+              return;
+            }
+            const dims = await getImageDimensions(result.url);
+            images.push({ src: result.url, alt: file.name, width: dims?.width ?? null, height: dims?.height ?? null });
+          }
+          editor.chain().focus().insertContent({ type: 'imagePair', attrs: { images } }).run();
         } catch {
           setUploadError('画像の処理に失敗しました。時間をおいて再度お試しください。');
         } finally {
@@ -200,6 +239,12 @@ export default function Toolbar({ editor, onBusyChange }: ToolbarProps) {
       label: isUploading ? '画像 (処理中…)' : '画像',
       title: '画像をアップロードして挿入',
       onClick: handleImage,
+      disabled: isUploading,
+    },
+    {
+      label: isUploading ? '2枚横並び (処理中…)' : '2枚横並び',
+      title: '画像2枚を横に並べて挿入（スマホでは縦に積みます）',
+      onClick: handleImagePair,
       disabled: isUploading,
     },
     {

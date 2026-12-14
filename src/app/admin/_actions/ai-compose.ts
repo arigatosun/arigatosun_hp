@@ -1,5 +1,6 @@
 'use server';
 
+import { createHash } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { revalidatePath } from 'next/cache';
 import { requireAdminUser } from './_lib/auth-guard';
@@ -14,12 +15,15 @@ import {
 } from '@/lib/news/ai-compose-input';
 import {
   applyBlockEdits,
+  getTopLevelNodes,
   markdownToTiptap,
+  nodeToMarkdown,
   tiptapToMarkdown,
   tiptapToNumberedBlocks,
   type BlockEdit,
 } from '@/lib/news/ai-markdown';
 import {
+  getUndoableRevision,
   parseAiChecks,
   parseAiQuestions,
   parseStoredQuestions,
@@ -27,8 +31,13 @@ import {
   type AiCheck,
   type AiQuestion,
   type AiRevision,
+  type AiRevisionDiff,
 } from '@/lib/news/ai-review';
-import { NEWS_AI_INSTRUCTIONS, NEWS_AI_REVISION_INSTRUCTIONS } from '@/lib/news/ai-compose-prompt';
+import {
+  NEWS_AI_CHAT_INSTRUCTIONS,
+  NEWS_AI_INSTRUCTIONS,
+  NEWS_AI_REVISION_INSTRUCTIONS,
+} from '@/lib/news/ai-compose-prompt';
 import type { Json, TablesInsert } from '@/types/supabase';
 
 // 記事生成・部分修正に使う Claude モデル。env で上書き可。
@@ -39,6 +48,7 @@ const SLUG_MAX = 100;
 const TITLE_MAX = 200;
 const DESCRIPTION_MAX = 200;
 const THUMBNAIL_ALT_MAX = 150;
+const CHAT_INSTRUCTION_MAX = 2000;
 // お手本記事（依頼書「記事の形」で指定された記事）
 const EXAMPLE_ARTICLE_SLUG = 'ai-seminar-arkade';
 
@@ -102,7 +112,7 @@ const ARTICLE_TOOL: Anthropic.Tool = {
 
 const REVISION_TOOL: Anthropic.Tool = {
   name: 'submit_news_revision',
-  description: '足りない項目への回答を反映した、部分的な修正を提出する。',
+  description: '足りない項目への回答や直しの依頼を反映した、部分的な修正を提出する。',
   input_schema: {
     type: 'object',
     properties: {
@@ -212,7 +222,8 @@ export type GenerateNewsArticleResult =
 
 /**
  * 担当者の入力から記事の下書きとチェック結果を作り、下書きとして保存する。
- * 保存後は編集画面（/admin/news/[id]/edit）で確認する人が確認・修正・公開する。
+ * 保存後、担当者は「足りない項目」だけに答え（/admin/news/[id]/questions）、
+ * 確認する人が編集画面（/admin/news/[id]/edit）で確認・修正・公開する。
  */
 export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNewsArticleResult> {
   const { supabase } = await requireAdminUser();
@@ -319,17 +330,26 @@ export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNe
 }
 
 export type ReviseNewsArticleResult =
-  | { ok: true; changes: string[]; skipped: number }
+  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number }
   | { ok: false; error: string };
 
+/** 記事の中身の指紋（DB から読んだ値で取る。jsonb はキー順が変わるので、書いた値では比べない） */
+function contentHash(news: { title: string; description: string | null; content: Json }): string {
+  return createHash('sha256')
+    .update(JSON.stringify([news.title, news.description ?? '', news.content]))
+    .digest('hex');
+}
+
+type RevisionRequest =
+  | { source: 'answer'; answers: { id: string; answer: string }[] }
+  | { source: 'chat'; instruction: string };
+
 /**
- * 足りない項目への回答を受けて、記事の該当箇所だけを直す。
+ * 記事の該当箇所だけを AI に直させる（足りない項目への回答 / 確認する人の直しの依頼）。
  * 保存済みの本文に対して番号付きブロックの編集を当てるので、触らない箇所はそのまま残る。
+ * 直すたびに AIチェックをやり直し、修正前の状態を履歴に残す（「元に戻す」用）。
  */
-export async function reviseNewsArticle(
-  newsId: string,
-  answers: { id: string; answer: string }[],
-): Promise<ReviseNewsArticleResult> {
+async function runRevision(newsId: string, request: RevisionRequest): Promise<ReviseNewsArticleResult> {
   const { supabase } = await requireAdminUser();
 
   const [{ data: news }, { data: draft }] = await Promise.all([
@@ -348,15 +368,34 @@ export async function reviseNewsArticle(
   if (!input) return { ok: false, error: '担当者の入力を読み取れませんでした' };
 
   const questions = parseStoredQuestions(draft.questions);
-  const answerById = new Map(answers.map((a) => [a.id, a.answer.trim()]));
-  const answered = questions.filter((q) => !q.resolved && answerById.get(q.id));
-  if (answered.length === 0) return { ok: false, error: '回答を1つ以上入力してください' };
+  let answered: AiQuestion[] = [];
+  let answerById = new Map<string, string>();
+  let requestText: string;
+  let instructions: string;
+  if (request.source === 'answer') {
+    answerById = new Map(request.answers.map((a) => [a.id, a.answer.trim()]));
+    answered = questions.filter((q) => !q.resolved && answerById.get(q.id));
+    if (answered.length === 0) return { ok: false, error: '回答を1つ以上入力してください' };
+    instructions = NEWS_AI_REVISION_INSTRUCTIONS;
+    requestText = `# 足りない項目への回答\n${answered.map((q) => `■${q.question}\n${answerById.get(q.id)}`).join('\n')}`;
+  } else {
+    const instruction = request.instruction.trim().slice(0, CHAT_INSTRUCTION_MAX);
+    if (!instruction) return { ok: false, error: '直したいことを入力してください' };
+    instructions = NEWS_AI_CHAT_INSTRUCTIONS;
+    requestText = `# 確認する人の直しの依頼\n${instruction}`;
+  }
 
   const userText = [
-    NEWS_AI_REVISION_INSTRUCTIONS,
+    instructions,
     `# 担当者の入力\n${formatNewsAiInput(input)}`,
     `# いまの記事\nタイトル：${news.title}\n説明文：${news.description ?? ''}\n本文：\n${tiptapToNumberedBlocks(news.content)}`,
-    `# 確認する人の回答\n${answered.map((q) => `■${q.question}\n${answerById.get(q.id)}`).join('\n')}`,
+    `# まだ答えが出ていない足りない項目\n${
+      questions
+        .filter((q) => !q.resolved && !answered.includes(q))
+        .map((q) => `・${q.question}`)
+        .join('\n') || '（なし）'
+    }`,
+    requestText,
   ].join('\n\n');
 
   const res = await callTool(REVISION_TOOL, userText);
@@ -367,20 +406,53 @@ export async function reviseNewsArticle(
   const { doc, applied, skipped } = applyBlockEdits(news.content, edits, input.images);
   const changes = Array.isArray(out.changes) ? out.changes.map((c) => String(c)).filter(Boolean) : [];
 
-  // updated_at は編集画面のフォームを作り直すキーにも使うので明示的に更新する
+  // 直した箇所の前後（見比べ用）
+  const originalBlocks = getTopLevelNodes(news.content);
+  const diffs: AiRevisionDiff[] = [];
   const update: { content: Json; updated_at: string; title?: string; description?: string } = {
     content: doc,
     updated_at: new Date().toISOString(),
   };
   const newTitle = String(out.title ?? '').trim().slice(0, TITLE_MAX);
   const newDescription = String(out.description ?? '').trim().slice(0, DESCRIPTION_MAX);
-  if (newTitle) update.title = newTitle;
-  if (newDescription) update.description = newDescription;
+  if (newTitle && newTitle !== news.title) {
+    update.title = newTitle;
+    diffs.push({ label: 'タイトル', before: news.title, after: newTitle });
+  }
+  if (newDescription && newDescription !== (news.description ?? '')) {
+    update.description = newDescription;
+    diffs.push({ label: '説明文', before: news.description ?? '', after: newDescription });
+  }
+  for (const edit of applied) {
+    const before = edit.op === 'insert_after' ? '' : nodeToMarkdown(originalBlocks[edit.block - 1]);
+    const after = edit.op === 'delete' ? '' : edit.text.trim();
+    const label =
+      edit.op === 'insert_after'
+        ? edit.block === 0
+          ? '本文（先頭に追加）'
+          : `本文（ブロック${edit.block}の後ろに追加）`
+        : edit.op === 'delete'
+          ? `本文（ブロック${edit.block}を削除）`
+          : `本文（ブロック${edit.block}）`;
+    diffs.push({ label, before, after });
+  }
 
-  const { error: newsError } = await supabase.from('news').update(update).eq('id', newsId);
-  if (newsError) {
-    console.error('[ai-compose] revise news update error', newsError);
-    return { ok: false, error: '記事の更新に失敗しました' };
+  // 何も直さなかったときは記事に触れない（チェック結果と足りない項目だけ更新する）
+  const changed = diffs.length > 0;
+  let afterHash = '';
+  if (changed) {
+    // updated_at は編集画面のフォームを作り直すキーにも使うので明示的に更新する
+    const { data: saved, error: newsError } = await supabase
+      .from('news')
+      .update(update)
+      .eq('id', newsId)
+      .select('title, description, content')
+      .single();
+    if (newsError || !saved) {
+      console.error('[ai-compose] revise news update error', newsError);
+      return { ok: false, error: '記事の更新に失敗しました' };
+    }
+    afterHash = contentHash(saved);
   }
 
   // 答えた質問は回答付きで残し、未回答の質問は AI が返した「まだ足りない項目」で置き換える
@@ -392,9 +464,17 @@ export async function reviseNewsArticle(
 
   const revision: AiRevision = {
     at: new Date().toISOString(),
+    source: request.source,
     answers: answered.map((q) => ({ question: q.question, answer: answerById.get(q.id) ?? '' })),
+    instruction: request.source === 'chat' ? request.instruction.trim().slice(0, CHAT_INSTRUCTION_MAX) : '',
     changes,
+    diffs,
     skippedEdits: skipped.length,
+    before: changed
+      ? { title: news.title, description: news.description, content: news.content, checks: parseAiChecks(draft.checks) }
+      : null,
+    afterHash,
+    undoneAt: null,
   };
   const prevRevisions = parseStoredRevisions(draft.revisions);
 
@@ -413,8 +493,87 @@ export async function reviseNewsArticle(
   }
 
   revalidatePath(`/admin/news/${newsId}/edit`);
+  revalidatePath(`/admin/news/${newsId}/questions`);
   revalidatePath('/admin/news');
-  return { ok: true, changes: changes.length > 0 ? changes : applied.length > 0 ? ['本文を直しました'] : [], skipped: skipped.length };
+  return {
+    ok: true,
+    changes: changes.length > 0 ? changes : applied.length > 0 ? ['本文を直しました'] : [],
+    diffs,
+    skipped: skipped.length,
+  };
+}
+
+/** 足りない項目への回答を受けて、記事の該当箇所だけを直す（担当者の画面・確認する人の画面の両方） */
+export async function reviseNewsArticle(
+  newsId: string,
+  answers: { id: string; answer: string }[],
+): Promise<ReviseNewsArticleResult> {
+  return runRevision(newsId, { source: 'answer', answers });
+}
+
+/** 確認する人の直しの依頼（「タイトルを短く」など）を受けて、記事の該当箇所だけを直す */
+export async function chatReviseNewsArticle(newsId: string, instruction: string): Promise<ReviseNewsArticleResult> {
+  return runRevision(newsId, { source: 'chat', instruction });
+}
+
+export type UndoNewsRevisionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * AI の修正を1回分元に戻す（記事とAIチェックの結果を、その修正の前に戻す）。
+ * 戻せるのは、まだ戻していない一番新しい修正だけ。そのあと手で編集・保存されていたら戻さない。
+ */
+export async function undoNewsRevision(newsId: string, revisionAt: string): Promise<UndoNewsRevisionResult> {
+  const { supabase } = await requireAdminUser();
+
+  const [{ data: news }, { data: draft }] = await Promise.all([
+    supabase.from('news').select('id, title, description, content, status').eq('id', newsId).maybeSingle(),
+    supabase.from('news_ai_drafts').select('*').eq('news_id', newsId).maybeSingle(),
+  ]);
+  if (!news || !draft) return { ok: false, error: '記事が見つかりません' };
+  if (news.status === 'published') {
+    return { ok: false, error: '公開中の記事は戻せません。下書きに戻してからお試しください' };
+  }
+
+  const revisions = parseStoredRevisions(draft.revisions);
+  const latest = getUndoableRevision(revisions);
+  if (!latest || latest.at !== revisionAt || !latest.before) {
+    return { ok: false, error: '戻せるのは、一番新しいAIの修正だけです' };
+  }
+  if (contentHash(news) !== latest.afterHash) {
+    return { ok: false, error: 'この修正のあとに記事が手で編集・保存されているため、自動では戻せません' };
+  }
+
+  const { error: newsError } = await supabase
+    .from('news')
+    .update({
+      title: latest.before.title,
+      description: latest.before.description,
+      content: latest.before.content as Json,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', newsId);
+  if (newsError) {
+    console.error('[ai-compose] undo news update error', newsError);
+    return { ok: false, error: '記事を戻せませんでした' };
+  }
+
+  const undoneAt = new Date().toISOString();
+  const { error: draftError } = await supabase
+    .from('news_ai_drafts')
+    .update({
+      checks: latest.before.checks as unknown as Json,
+      revisions: revisions.map((r) => (r.at === latest.at ? { ...r, undoneAt } : r)) as unknown as Json,
+      updated_at: undoneAt,
+    })
+    .eq('news_id', newsId);
+  if (draftError) {
+    console.error('[ai-compose] undo draft update error', draftError);
+    return { ok: false, error: '記事は戻しましたが、履歴の保存に失敗しました' };
+  }
+
+  revalidatePath(`/admin/news/${newsId}/edit`);
+  revalidatePath('/admin/news');
+  return { ok: true };
 }
 
 function parseEdits(raw: unknown): BlockEdit[] {

@@ -24,6 +24,21 @@ describe('markdownToTiptap', () => {
     expect(nodes[5].content?.[0].text).toBe('セミナーの告知画像');
   });
 
+  it('1行に画像2つで「画像2枚を横に並べる」ブロックにする（キャプションは下の段落）', () => {
+    const two = [images[0], { url: 'https://example.supabase.co/b.jpg', width: 800, height: 1200 }];
+    const nodes = getTopLevelNodes(
+      markdownToTiptap('![チラシ表](画像1 "チラシ（表）") ![チラシ裏](画像2 "チラシ（裏）")', two),
+    );
+    expect(nodes.map((n) => n.type)).toEqual(['imagePair', 'paragraph', 'paragraph']);
+    expect(nodes[0].attrs?.images).toEqual([
+      { src: two[0].url, alt: 'チラシ表', width: 1600, height: 900 },
+      { src: two[1].url, alt: 'チラシ裏', width: 800, height: 1200 },
+    ]);
+    expect(tiptapToMarkdown(markdownToTiptap('![a](画像1) ![b](画像2)', two))).toBe(
+      `![a](${two[0].url}) ![b](${two[1].url})`,
+    );
+  });
+
   it('存在しない画像番号の行は捨てる', () => {
     const nodes = getTopLevelNodes(markdownToTiptap('![x](画像3)', images));
     expect(nodes).toEqual([{ type: 'paragraph' }]);

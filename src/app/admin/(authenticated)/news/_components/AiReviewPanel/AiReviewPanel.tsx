@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { reviseNewsArticle } from '../../../../_actions/ai-compose';
-import type { AiCheck, AiQuestion, AiRevision } from '@/lib/news/ai-review';
+import { chatReviseNewsArticle, undoNewsRevision } from '../../../../_actions/ai-compose';
+import { getUndoableRevision, type AiCheck, type AiQuestion, type AiRevision, type AiRevisionDiff } from '@/lib/news/ai-review';
+import AiQuestionAnswers from '../AiQuestionAnswers';
+import RevisionDiffs from '../RevisionDiffs';
 import styles from './AiReviewPanel.module.scss';
 
 interface AiReviewPanelProps {
@@ -16,6 +18,8 @@ interface AiReviewPanelProps {
   inputText: string;
 }
 
+const UNSAVED_WARNING = '下のフォームで保存していない編集は消えます。よろしいですか？';
+
 export default function AiReviewPanel({
   newsId,
   isPublished,
@@ -25,33 +29,46 @@ export default function AiReviewPanel({
   inputText,
 }: AiReviewPanelProps) {
   const router = useRouter();
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [revising, startRevise] = useTransition();
+  const [instruction, setInstruction] = useState('');
+  const [chatting, startChat] = useTransition();
+  const [undoing, startUndo] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ changes: string[]; skipped: number } | null>(null);
+  const [chatResult, setChatResult] = useState<{ changes: string[]; diffs: AiRevisionDiff[]; skipped: number } | null>(
+    null,
+  );
 
   const needsCheck = checks.filter((c) => c.status === '要確認');
   const okChecks = checks.filter((c) => c.status === 'OK');
   const openQuestions = questions.filter((q) => !q.resolved);
-  const hasAnswer = openQuestions.some((q) => answers[q.id]?.trim());
+  const undoable = getUndoableRevision(revisions);
+  const busy = chatting || undoing;
 
-  const handleRevise = () => {
-    const message =
-      '回答をもとに、記事の該当箇所だけをAIが直して保存します。\n下のフォームで保存していない編集は消えます。よろしいですか？';
-    if (!window.confirm(message)) return;
+  const handleChat = () => {
+    if (!window.confirm(`依頼に関係する箇所だけをAIが直して保存します。\n${UNSAVED_WARNING}`)) return;
     setError(null);
-    setResult(null);
-    startRevise(async () => {
-      const res = await reviseNewsArticle(
-        newsId,
-        openQuestions.map((q) => ({ id: q.id, answer: answers[q.id] ?? '' })),
-      );
+    setChatResult(null);
+    startChat(async () => {
+      const res = await chatReviseNewsArticle(newsId, instruction);
       if (!res.ok) {
         setError(res.error);
         return;
       }
-      setAnswers({});
-      setResult({ changes: res.changes, skipped: res.skipped });
+      setInstruction('');
+      setChatResult({ changes: res.changes, diffs: res.diffs, skipped: res.skipped });
+      router.refresh();
+    });
+  };
+
+  const handleUndo = (revision: AiRevision) => {
+    if (!window.confirm(`この修正の前の記事とAIチェックの結果に戻します。\n${UNSAVED_WARNING}`)) return;
+    setError(null);
+    setChatResult(null);
+    startUndo(async () => {
+      const res = await undoNewsRevision(newsId, revision.at);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
       router.refresh();
     });
   };
@@ -94,7 +111,7 @@ export default function AiReviewPanel({
         </details>
       )}
 
-      <h3 className={styles.subTitle}>足りない項目</h3>
+      <h3 className={styles.subTitle}>残っている足りない項目</h3>
       {openQuestions.length === 0 ? (
         <p className={styles.note}>足りない項目はありません。</p>
       ) : isPublished ? (
@@ -104,28 +121,38 @@ export default function AiReviewPanel({
           <p className={styles.note}>
             分かるものだけ答えてください。答えた項目に関係する箇所だけをAIが直します（記事全体は作り直しません）。
           </p>
-          {openQuestions.map((q, i) => (
-            <div key={q.id} className={styles.question}>
-              <label htmlFor={`ai-answer-${q.id}`} className={styles.questionLabel}>
-                {i + 1}. {q.question}
-              </label>
-              <textarea
-                id={`ai-answer-${q.id}`}
-                className={styles.textarea}
-                rows={2}
-                value={answers[q.id] ?? ''}
-                onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-              />
-            </div>
-          ))}
+          <AiQuestionAnswers
+            newsId={newsId}
+            questions={openQuestions}
+            confirmMessage={`回答をもとに、記事の該当箇所だけをAIが直して保存します。\n${UNSAVED_WARNING}`}
+          />
+        </>
+      )}
+
+      <h3 className={styles.subTitle}>AIに直してもらう</h3>
+      {isPublished ? (
+        <p className={styles.note}>公開中の記事は自動で直せません。下書きに戻してから依頼してください。</p>
+      ) : (
+        <>
+          <p className={styles.note}>
+            直したいことを書くと、AIが該当する箇所だけを直し、AIチェックをやり直します。書いた事実は記事の材料として使われます。
+          </p>
+          <textarea
+            className={styles.textarea}
+            rows={3}
+            value={instruction}
+            placeholder="例：タイトルを短く／2段落目を削る"
+            aria-label="AIへの直しの依頼"
+            onChange={(e) => setInstruction(e.target.value)}
+          />
           <div className={styles.actions}>
             <button
               type="button"
               className={styles.button}
-              onClick={handleRevise}
-              disabled={revising || !hasAnswer}
+              onClick={handleChat}
+              disabled={busy || !instruction.trim()}
             >
-              {revising ? 'AIが直しています…' : '回答を反映する（該当箇所だけ直す）'}
+              {chatting ? 'AIが直しています…' : 'AIに直してもらう'}
             </button>
           </div>
         </>
@@ -136,48 +163,47 @@ export default function AiReviewPanel({
           {error}
         </p>
       )}
-      {result && (
+      {chatResult && (
         <div className={styles.result} role="status">
           <p className={styles.checkName}>直した箇所</p>
-          {result.changes.length > 0 ? (
-            <ul>
-              {result.changes.map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.checkDetail}>直す必要のある箇所はありませんでした。</p>
-          )}
-          {result.skipped > 0 && (
-            <p className={styles.checkDetail}>
-              AIの指定が不正だったため、{result.skipped} 件の修正は当てていません。本文を確認してください。
-            </p>
-          )}
+          <RevisionDiffs changes={chatResult.changes} diffs={chatResult.diffs} skipped={chatResult.skipped} />
         </div>
       )}
 
       {revisions.length > 0 && (
         <details className={styles.details}>
-          <summary>回答と修正の履歴（{revisions.length} 回）</summary>
+          <summary>やり取りと修正の履歴（{revisions.length} 回）</summary>
           {revisions
             .slice()
             .reverse()
             .map((r) => (
               <div key={r.at} className={styles.revision}>
-                <p className={styles.checkDetail}>{new Date(r.at).toLocaleString('ja-JP')}</p>
-                <ul>
-                  {r.answers.map((a, i) => (
-                    <li key={`a-${i}`}>
-                      {a.question} → {a.answer}
-                    </li>
-                  ))}
-                </ul>
-                {r.changes.length > 0 && (
+                <p className={styles.checkDetail}>
+                  {new Date(r.at).toLocaleString('ja-JP')}　{r.source === 'chat' ? '直しの依頼' : '足りない項目への回答'}
+                  {r.undoneAt && '（元に戻しました）'}
+                </p>
+                {r.instruction && <p className={styles.checkDetail}>依頼：{r.instruction}</p>}
+                {r.answers.length > 0 && (
                   <ul>
-                    {r.changes.map((c, i) => (
-                      <li key={`c-${i}`}>直した箇所：{c}</li>
+                    {r.answers.map((a, i) => (
+                      <li key={`a-${i}`}>
+                        {a.question} → {a.answer}
+                      </li>
                     ))}
                   </ul>
+                )}
+                <RevisionDiffs changes={r.changes} diffs={r.diffs} skipped={r.skippedEdits} />
+                {!isPublished && undoable?.at === r.at && (
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => handleUndo(r)}
+                      disabled={busy}
+                    >
+                      {undoing ? '戻しています…' : 'この修正を元に戻す'}
+                    </button>
+                  </div>
                 )}
               </div>
             ))}

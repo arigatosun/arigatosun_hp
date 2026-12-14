@@ -5,6 +5,7 @@ import type { Json } from '@/types/supabase';
 // 次の記法だけを扱い、それ以外の行はすべて段落にする。
 //   ## 見出し / ### 小見出し / --- 区切り線
 //   ![代替テキスト](画像1 "キャプション")  … 担当者がアップロードした画像（キャプションは画像の下の段落）
+//   ![…](画像1 "…") ![…](画像2 "…")      … 1行に2つ並べると「画像2枚を横に並べる」ブロック
 //   [表示名](https://...)、裸の URL、メールアドレス … リンク
 
 export interface MarkdownImage {
@@ -23,7 +24,9 @@ export type TiptapNode = {
   marks?: Mark[];
 };
 
-const IMAGE_LINE = /^!\[([^\]]*)\]\(\s*(?:画像|image-?)(\d+)\s*(?:"([^"]*)")?\s*\)$/i;
+const IMAGE_TOKEN = String.raw`!\[([^\]]*)\]\(\s*(?:画像|image-?)(\d+)\s*(?:"([^"]*)")?\s*\)`;
+const IMAGE_LINE = new RegExp(`^${IMAGE_TOKEN}$`, 'i');
+const IMAGE_PAIR_LINE = new RegExp(`^${IMAGE_TOKEN}\\s*${IMAGE_TOKEN}$`, 'i');
 const INLINE_TOKEN =
   /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|(https?:\/\/[^\s<>「」（）()、。]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 
@@ -75,6 +78,32 @@ export function markdownToNodes(markdown: string, images: MarkdownImage[]): Tipt
       continue;
     }
 
+    const pair = line.match(IMAGE_PAIR_LINE);
+    if (pair) {
+      const picked = [
+        { img: images[Number(pair[2]) - 1], alt: pair[1], caption: pair[3] },
+        { img: images[Number(pair[5]) - 1], alt: pair[4], caption: pair[6] },
+      ].filter((p) => p.img);
+      if (picked.length === 2) {
+        nodes.push({
+          type: 'imagePair',
+          attrs: {
+            images: picked.map((p) => ({ src: p.img.url, alt: p.alt.trim(), width: p.img.width, height: p.img.height })),
+          },
+        });
+      } else {
+        // 片方の番号が不正なら、残った1枚を通常の画像として入れる
+        picked.forEach((p) =>
+          nodes.push({
+            type: 'image',
+            attrs: { src: p.img.url, alt: p.alt.trim(), title: null, width: p.img.width, height: p.img.height },
+          }),
+        );
+      }
+      for (const p of picked) if (p.caption?.trim()) nodes.push(paragraphNode(p.caption.trim()));
+      continue;
+    }
+
     const image = line.match(IMAGE_LINE);
     if (image) {
       const img = images[Number(image[2]) - 1];
@@ -122,6 +151,10 @@ export function nodeToMarkdown(node: TiptapNode): string {
       return '---';
     case 'image':
       return `![${String(node.attrs?.alt ?? '')}](${String(node.attrs?.src ?? '')})`;
+    case 'imagePair':
+      return (Array.isArray(node.attrs?.images) ? (node.attrs.images as Record<string, unknown>[]) : [])
+        .map((img) => `![${String(img.alt ?? '')}](${String(img.src ?? '')})`)
+        .join(' ');
     case 'bulletList':
     case 'orderedList':
       return (node.content ?? [])
