@@ -35,6 +35,10 @@
   --color-text-soft-black: #050505;  // 微黒（純黒より柔らかい）
   --color-link-blue: #00F;           // リンク・URL用標準青
 
+  // ── 管理画面の「保存しました」表示 ──
+  --color-success: #15803d;
+  --color-success-rgba-15: rgba(34, 197, 94, 0.15);
+
   // ── ブランドレッド（rgba透過バリエーション） ──
   --color-primary-rgba-75: rgba(218, 39, 25, 0.75);
   --color-primary-rgba-55: rgba(218, 39, 25, 0.55);

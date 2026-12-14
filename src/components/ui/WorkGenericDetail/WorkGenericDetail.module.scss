@@ -1,0 +1,129 @@
+// Figma フレーム 1920px 準拠（専用レイアウトの実績ページと同じ基準）
+@use '@/styles/fluid' as * with (
+  $fluid-max-viewport: 1920
+);
+@use '@/styles/breakpoints' as *;
+
+// 本文（TipTap の HTML）。文字の大きさ・行間・左右の余白は専用レイアウトの
+// WorkTextSection / WorkParagraph / WorkCaption と同じ値にそろえる。
+.body {
+  @include fluid(padding-left, 40, 200);
+  @include fluid(padding-right, 40, 200);
+  color: var(--color-black);
+  font-family: 'Noto Sans JP', var(--font-jp);
+  font-weight: var(--font-weight-regular);
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  // 段落（導入・本文・結び・画像のキャプション）
+  p,
+  ul,
+  ol,
+  blockquote {
+    margin: 0;
+    @include fluid(margin-top, 12, 22);
+    @include fluid(font-size, 14, 16);
+    @include fluid(line-height, 30, 36);
+    @include fluid(letter-spacing, 2.52, 3.84);
+  }
+
+  ul,
+  ol {
+    padding-left: 1.5em;
+  }
+
+  // 空の段落（改行のための空行）は1行分の高さを残す
+  p:empty::before {
+    content: '\00a0';
+  }
+
+  // 見出し「■…」（H2）。前の内容との間は専用レイアウトの ■見出しと同じ 240
+  h1,
+  h2 {
+    margin: 0;
+    @include fluid(margin-top, 60, 240);
+    @include fluid(font-size, 18, 24);
+    @include fluid(line-height, 36, 56);
+    @include fluid(letter-spacing, 4, 6.96);
+    font-weight: var(--font-weight-regular);
+  }
+
+  // 小見出し（H3）
+  h3,
+  h4 {
+    margin: 0;
+    @include fluid(margin-top, 40, 80);
+    @include fluid(font-size, 15, 20);
+    @include fluid(line-height, 36, 56);
+    @include fluid(letter-spacing, 3.5, 5.8);
+    font-weight: var(--font-weight-regular);
+  }
+
+  a {
+    color: var(--color-link-blue);
+    text-decoration: underline;
+    word-break: break-all;
+    transition: color var(--transition-base);
+
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
+  strong {
+    font-weight: var(--font-weight-bold);
+  }
+
+  // 画像（render-blocks.ts）。切り取らず、本文の幅いっぱいに元の縦横比のまま出す。クリックで拡大
+  figure[data-news-img='single'],
+  [data-news-pair] {
+    @include fluid(margin-top, 24, 60);
+  }
+
+  // 画像のすぐ後の段落はキャプション（＜資料名＞）として少し詰める
+  figure[data-news-img='single'] + p,
+  [data-news-pair] + p {
+    @include fluid(margin-top, 12, 20);
+  }
+
+  figure[data-news-img] {
+    margin: 0;
+    width: 100%;
+
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+    }
+  }
+
+  // 画像2枚の横並び。スマホでは縦に積む
+  [data-news-pair] {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    align-items: start;
+    @include fluid(gap, 16, 40);
+
+    @include sp {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  table {
+    width: 100%;
+    @include fluid(margin-top, 12, 22);
+    border-collapse: collapse;
+    @include fluid(font-size, 13, 15);
+  }
+
+  th,
+  td {
+    padding: 0.6em 0.8em;
+    border: 1px solid var(--color-gray-300);
+    text-align: left;
+    vertical-align: top;
+  }
+}

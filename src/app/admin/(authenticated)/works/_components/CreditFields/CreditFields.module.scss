@@ -1,0 +1,155 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（社内ツール）なので固定 px で書く
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 10px;
+  background: var(--color-gray-100);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.heading {
+  padding: 0;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.04em;
+  color: var(--color-black);
+}
+
+.input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-black);
+  background: var(--color-white);
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-rgba-25);
+  }
+}
+
+.roleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 8px;
+  background: var(--color-white);
+
+  @include sp {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.roleInput {
+  flex: 0 0 260px;
+
+  @include sp {
+    flex-basis: auto;
+  }
+}
+
+.members {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.member {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.termRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+
+  @include sp {
+    grid-template-columns: 1fr;
+  }
+}
+
+.scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.extra {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.iconButton,
+.smallButton,
+.addButton {
+  border: 1px solid var(--color-gray-300);
+  border-radius: 6px;
+  background: var(--color-white);
+  color: var(--color-black);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+
+  &:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+}
+
+.iconButton {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.smallButton {
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.addButton {
+  align-self: flex-start;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}

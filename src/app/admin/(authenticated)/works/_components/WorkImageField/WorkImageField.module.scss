@@ -1,0 +1,103 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（社内ツール）なので固定 px で書く（news の ImageUploader と同じ見た目）
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview {
+  width: 240px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-gray-100);
+}
+
+// 切り取らずに全体を見せる
+.previewImg {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+}
+
+.previewActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px;
+  border-top: 1px solid var(--color-gray-200);
+  background: var(--color-white);
+
+  button {
+    padding: 4px 10px;
+    border: 1px solid var(--color-gray-300);
+    border-radius: 6px;
+    background: var(--color-white);
+    color: var(--color-black);
+    font-size: 11px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      color: var(--color-gray-400);
+    }
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uploadBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: 8px;
+  background: var(--color-white);
+  color: var(--color-black);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+
+  &:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+}
+
+.fileInput {
+  display: none;
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-primary-dark);
+}

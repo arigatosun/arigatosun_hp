@@ -219,6 +219,7 @@ export type Database = {
           card_aspect: string | null
           created_at: string
           credit: Json
+          credit_data: Json | null
           display_order: number
           extended: boolean
           heading: string
@@ -234,6 +235,7 @@ export type Database = {
           card_aspect?: string | null
           created_at?: string
           credit?: Json
+          credit_data?: Json | null
           display_order?: number
           extended?: boolean
           heading?: string
@@ -249,6 +251,7 @@ export type Database = {
           card_aspect?: string | null
           created_at?: string
           credit?: Json
+          credit_data?: Json | null
           display_order?: number
           extended?: boolean
           heading?: string

@@ -2,13 +2,15 @@
 
 import type { Editor } from '@tiptap/react';
 import { useEffect, useState } from 'react';
-import { uploadNewsImage } from '../../../../_actions/upload';
+import { uploadNewsImage, uploadWorkImage } from '../../../../_actions/upload';
 import { generateNewsImage } from '../../../../_actions/ai-image';
 import styles from './Toolbar.module.scss';
 
 interface ToolbarProps {
   editor: Editor | null;
   onBusyChange?: (busy: boolean) => void;
+  /** 画像の置き場（実績は work-images バケット）。既定はニュース */
+  uploadTarget?: 'news' | 'works';
 }
 
 /**
@@ -33,7 +35,8 @@ function insertImage(
   editor.chain().focus().insertContent({ type: 'image', attrs }).run();
 }
 
-export default function Toolbar({ editor, onBusyChange }: ToolbarProps) {
+export default function Toolbar({ editor, onBusyChange, uploadTarget = 'news' }: ToolbarProps) {
+  const upload = uploadTarget === 'works' ? uploadWorkImage : uploadNewsImage;
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -56,7 +59,7 @@ export default function Toolbar({ editor, onBusyChange }: ToolbarProps) {
         try {
           const formData = new FormData();
           formData.append('file', file);
-          const result = await uploadNewsImage(formData);
+          const result = await upload(formData);
           if (result.ok) {
             const dims = await getImageDimensions(result.url);
             insertImage(editor, {
@@ -97,7 +100,7 @@ export default function Toolbar({ editor, onBusyChange }: ToolbarProps) {
           for (const file of files) {
             const formData = new FormData();
             formData.append('file', file);
-            const result = await uploadNewsImage(formData);
+            const result = await upload(formData);
             if (!result.ok) {
               setUploadError(`${file.name}: ${result.error}`);
               return;

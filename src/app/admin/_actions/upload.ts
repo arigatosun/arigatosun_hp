@@ -22,6 +22,15 @@ export type UploadResult =
  * - パスは `news/YYYY/<uuid>.<ext>`
  */
 export async function uploadNewsImage(formData: FormData): Promise<UploadResult> {
+  return uploadImage(formData, 'news-images', 'news');
+}
+
+/** 実績の画像を work-images バケットにアップロードする（パスは `works/YYYY/<uuid>.<ext>`。条件はニュースと同じ） */
+export async function uploadWorkImage(formData: FormData): Promise<UploadResult> {
+  return uploadImage(formData, 'work-images', 'works');
+}
+
+async function uploadImage(formData: FormData, bucket: string, folder: string): Promise<UploadResult> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -47,10 +56,10 @@ export async function uploadNewsImage(formData: FormData): Promise<UploadResult>
   const ext = ALLOWED_EXT_MAP[file.type];
   const filename = `${crypto.randomUUID()}.${ext}`;
   const year = new Date().getFullYear();
-  const path = `news/${year}/${filename}`;
+  const path = `${folder}/${year}/${filename}`;
 
   const { error: uploadError } = await supabase.storage
-    .from('news-images')
+    .from(bucket)
     .upload(path, file, {
       contentType: file.type,
       upsert: false,
@@ -62,7 +71,7 @@ export async function uploadNewsImage(formData: FormData): Promise<UploadResult>
 
   const {
     data: { publicUrl },
-  } = supabase.storage.from('news-images').getPublicUrl(path);
+  } = supabase.storage.from(bucket).getPublicUrl(path);
 
   return { ok: true, url: publicUrl, path };
 }

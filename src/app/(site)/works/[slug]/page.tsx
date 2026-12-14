@@ -20,6 +20,7 @@ import WorkInterview from '@/components/ui/WorkInterview';
 import WorkAppBadges from '@/components/ui/WorkAppBadges';
 import WorkRelatedSection from '@/components/ui/WorkRelatedSection';
 import WorkArchive from '@/components/ui/WorkArchive';
+import WorkGenericDetail from '@/components/ui/WorkGenericDetail';
 import styles from './page.module.scss';
 
 type PageParams = {
@@ -40,7 +41,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const work = await getWorkBySlug(slug);
   if (!work) return { title: 'WORKS' };
-  const description = `${work.client} — ${work.title
+  const description = work.description ?? `${work.client} — ${work.title
     .replace(/\n/g, '')
     .replace(/\s*\|\s*/g, ' / ')}`
     .replace(/\s+/g, ' ')
@@ -82,6 +83,15 @@ export default async function WorkDetailPage({ params }: PageParams) {
           relatedWorks={relatedWorks}
           relatedSubtitle={relatedSubtitle}
         />
+      </div>
+    );
+  }
+
+  // 管理画面で作った実績は汎用レイアウト
+  if (detail && detail.pattern === 'generic') {
+    return (
+      <div className={styles.page} data-section="work-detail">
+        <WorkGenericDetail content={detail} relatedWorks={relatedWorks} relatedSubtitle={relatedSubtitle} />
       </div>
     );
   }

@@ -22,7 +22,7 @@
 | `work_ai_drafts` | work_id or archive_entry_id, input, checks, questions, revisions（ニュースの `news_ai_drafts` と同じ形）。**PR-C のマイグレーションで追加** |
 
 - RLS：公開読み取りは `status='published' AND published_at <= now()`、認証ユーザーは全権限（ニュースと同じ）
-- Storage：`work-images` バケット（Public・5MB・jpg/png/webp/gif）。**PR-B のマイグレーションで追加**（アップロードを作るときに一緒に入れる）
+- Storage：`work-images` バケット（Public・5MB・jpg/png/webp/gif）と `work_archive_entries.credit_data`。**PR-B のマイグレーション（20261215000000_works_admin.sql）で追加**
 - 既存5件＋アーカイブ8件は seed SQL で投入（表記直し：KOSHI→KOUSHI TSUCHIGA、TAG LINE→TAGLINE）。画像は今の `/public/images/works/` をそのまま参照
 
 ## PR 分割と依存（順次必須）
@@ -38,7 +38,8 @@
 ## 既存5件の扱い（管理画面上）
 
 - 一覧・下書き/公開・カードの文・CREDIT・関連実績・インタビューは管理画面で編集できる
-- 本文（専用レイアウト）は管理画面では「既存の専用レイアウト（編集はエンジニア）」と表示し、本文エディタは出さない
+- 本文（専用レイアウト）は管理画面では「既存の専用レイアウト（編集はエンジニア）」と表示し、本文エディタは出さない。メイン画像・インタビューも同じくエンジニア管理（本文の中に組み込まれているため）
+- CREDIT は表示行から読み取って編集画面の初期値にし、変えたときだけ `works.credit`（ロゴアーカイブは `work_archive_entries.credit_data`）に保存して表示を差し替える。変えていなければ今の表示行のまま
 - 専用レイアウトの本文を管理画面で直したくなったら、その実績を汎用ブロックで作り直す（見た目は汎用の形になる）
 
 ## 本番反映時の注意
