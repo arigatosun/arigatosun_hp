@@ -12,6 +12,8 @@ export interface MarkdownImage {
   url: string;
   width: number | null;
   height: number | null;
+  /** スマホ用の画像（実績の図・写真） */
+  spUrl?: string | null;
 }
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -110,7 +112,14 @@ export function markdownToNodes(markdown: string, images: MarkdownImage[]): Tipt
       if (img) {
         nodes.push({
           type: 'image',
-          attrs: { src: img.url, alt: image[1].trim(), title: null, width: img.width, height: img.height },
+          attrs: {
+            src: img.url,
+            alt: image[1].trim(),
+            title: null,
+            width: img.width,
+            height: img.height,
+            ...(img.spUrl ? { spSrc: img.spUrl } : {}),
+          },
         });
         if (image[3]?.trim()) nodes.push(paragraphNode(image[3].trim()));
       }
@@ -247,4 +256,18 @@ export function applyBlockEdits(doc: Json, edits: BlockEdit[], images: MarkdownI
     applied,
     skipped,
   };
+}
+
+/** AI が出した edits（ツールの入力）を読み取る。形が違うものは捨てる */
+export function parseBlockEdits(raw: unknown): BlockEdit[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): BlockEdit[] => {
+    if (!item || typeof item !== 'object') return [];
+    const e = item as Record<string, unknown>;
+    const block = Number(e.block);
+    const text = typeof e.text === 'string' ? e.text : '';
+    if (e.op === 'delete') return [{ op: 'delete', block }];
+    if ((e.op === 'replace' || e.op === 'insert_after') && text.trim()) return [{ op: e.op, block, text }];
+    return [];
+  });
 }

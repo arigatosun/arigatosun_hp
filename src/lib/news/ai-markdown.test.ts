@@ -111,3 +111,12 @@ describe('applyBlockEdits', () => {
     expect(skipped).toHaveLength(2);
   });
 });
+
+describe('markdownToTiptap（実績の図・写真）', () => {
+  it('スマホ用の画像があれば spSrc に入れる', () => {
+    const doc = markdownToTiptap('![ロゴ](画像1 "＜提案書＞")', [
+      { url: 'https://x/pc.png', width: 100, height: 50, spUrl: 'https://x/sp.png' },
+    ]) as { content: { type: string; attrs?: Record<string, unknown> }[] };
+    expect(doc.content[0].attrs?.spSrc).toBe('https://x/sp.png');
+  });
+});

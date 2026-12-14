@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { chatReviseNewsArticle, undoNewsRevision } from '../../../../_actions/ai-compose';
 import { getUndoableRevision, type AiCheck, type AiQuestion, type AiRevision, type AiRevisionDiff } from '@/lib/news/ai-review';
-import AiQuestionAnswers from '../AiQuestionAnswers';
+import AiQuestionAnswers, { type ReviseAnswers } from '../AiQuestionAnswers';
 import RevisionDiffs from '../RevisionDiffs';
 import styles from './AiReviewPanel.module.scss';
 
@@ -17,6 +17,17 @@ interface AiReviewPanelProps {
   revisions: AiRevision[];
   /** 担当者の入力（AI に渡したテキスト） */
   inputText: string;
+  /** 実績の画面から使うときの差し替え（既定はニュース） */
+  actions?: {
+    revise: ReviseAnswers;
+    chat: (instruction: string) => ReturnType<typeof chatReviseNewsArticle>;
+    undo: (revisionAt: string) => ReturnType<typeof undoNewsRevision>;
+  };
+  noun?: string;
+  guideHref?: string | null;
+  chatPlaceholder?: string;
+  /** チェック結果の下に足す内容（実績のキャッチコピーの案など） */
+  children?: ReactNode;
 }
 
 const UNSAVED_WARNING = '下のフォームで保存していない編集は消えます。よろしいですか？';
@@ -28,6 +39,11 @@ export default function AiReviewPanel({
   questions,
   revisions,
   inputText,
+  actions,
+  noun = '記事',
+  guideHref = '/admin/news/guide#reviewer',
+  chatPlaceholder = '例：タイトルを短く／2段落目を削る',
+  children,
 }: AiReviewPanelProps) {
   const router = useRouter();
   const [instruction, setInstruction] = useState('');
@@ -49,7 +65,7 @@ export default function AiReviewPanel({
     setError(null);
     setChatResult(null);
     startChat(async () => {
-      const res = await chatReviseNewsArticle(newsId, instruction);
+      const res = await (actions ? actions.chat(instruction) : chatReviseNewsArticle(newsId, instruction));
       if (!res.ok) {
         setError(res.error);
         return;
@@ -61,11 +77,11 @@ export default function AiReviewPanel({
   };
 
   const handleUndo = (revision: AiRevision) => {
-    if (!window.confirm(`この修正の前の記事とAIチェックの結果に戻します。\n${UNSAVED_WARNING}`)) return;
+    if (!window.confirm(`この修正の前の${noun}とAIチェックの結果に戻します。\n${UNSAVED_WARNING}`)) return;
     setError(null);
     setChatResult(null);
     startUndo(async () => {
-      const res = await undoNewsRevision(newsId, revision.at);
+      const res = await (actions ? actions.undo(revision.at) : undoNewsRevision(newsId, revision.at));
       if (!res.ok) {
         setError(res.error);
         return;
@@ -79,9 +95,11 @@ export default function AiReviewPanel({
       <h2 className={styles.title}>AIチェックの結果</h2>
       <p className={styles.note}>
         要確認 {needsCheck.length} 件 / OK {okChecks.length} 件。内容を確かめてから「公開する」を押してください。{' '}
-        <Link href="/admin/news/guide#reviewer" className={styles.guideLink}>
-          使い方を見る
-        </Link>
+        {guideHref && (
+          <Link href={guideHref} className={styles.guideLink}>
+            使い方を見る
+          </Link>
+        )}
       </p>
 
       {needsCheck.length > 0 && (
@@ -115,37 +133,40 @@ export default function AiReviewPanel({
         </details>
       )}
 
+      {children}
+
       <h3 className={styles.subTitle}>残っている足りない項目</h3>
       {openQuestions.length === 0 ? (
         <p className={styles.note}>足りない項目はありません。</p>
       ) : isPublished ? (
-        <p className={styles.note}>公開中の記事は自動で直せません。下書きに戻してから回答してください。</p>
+        <p className={styles.note}>公開中の{noun}は自動で直せません。下書きに戻してから回答してください。</p>
       ) : (
         <>
           <p className={styles.note}>
-            分かるものだけ答えてください。答えた項目に関係する箇所だけをAIが直します（記事全体は作り直しません）。
+            分かるものだけ答えてください。答えた項目に関係する箇所だけをAIが直します（{noun}全体は作り直しません）。
           </p>
           <AiQuestionAnswers
             newsId={newsId}
+            revise={actions?.revise}
             questions={openQuestions}
-            confirmMessage={`回答をもとに、記事の該当箇所だけをAIが直して保存します。\n${UNSAVED_WARNING}`}
+            confirmMessage={`回答をもとに、${noun}の該当箇所だけをAIが直して保存します。\n${UNSAVED_WARNING}`}
           />
         </>
       )}
 
       <h3 className={styles.subTitle}>AIに直してもらう</h3>
       {isPublished ? (
-        <p className={styles.note}>公開中の記事は自動で直せません。下書きに戻してから依頼してください。</p>
+        <p className={styles.note}>公開中の{noun}は自動で直せません。下書きに戻してから依頼してください。</p>
       ) : (
         <>
           <p className={styles.note}>
-            直したいことを書くと、AIが該当する箇所だけを直し、AIチェックをやり直します。書いた事実は記事の材料として使われます。
+            直したいことを書くと、AIが該当する箇所だけを直し、AIチェックをやり直します。書いた事実は{noun}の材料として使われます。
           </p>
           <textarea
             className={styles.textarea}
             rows={3}
             value={instruction}
-            placeholder="例：タイトルを短く／2段落目を削る"
+            placeholder={chatPlaceholder}
             aria-label="AIへの直しの依頼"
             onChange={(e) => setInstruction(e.target.value)}
           />

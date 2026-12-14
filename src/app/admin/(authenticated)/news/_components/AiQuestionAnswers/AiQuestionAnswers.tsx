@@ -7,8 +7,14 @@ import type { AiQuestion, AiRevisionDiff } from '@/lib/news/ai-review';
 import RevisionDiffs from '../RevisionDiffs';
 import styles from './AiQuestionAnswers.module.scss';
 
+export type ReviseAnswers = (
+  answers: { id: string; answer: string }[],
+) => Promise<{ ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number } | { ok: false; error: string }>;
+
 interface AiQuestionAnswersProps {
   newsId: string;
+  /** 回答を反映する処理（既定はニュース。実績の画面から差し替える） */
+  revise?: ReviseAnswers;
   /** まだ答えていない足りない項目 */
   questions: AiQuestion[];
   /** 反映前に確認ダイアログを出すときの文面 */
@@ -18,7 +24,13 @@ interface AiQuestionAnswersProps {
 }
 
 /** 足りない項目に答えてもらい、AI が該当箇所だけを直す（担当者の画面・確認する人の画面で共有） */
-export default function AiQuestionAnswers({ newsId, questions, confirmMessage, onRevised }: AiQuestionAnswersProps) {
+export default function AiQuestionAnswers({
+  newsId,
+  revise,
+  questions,
+  confirmMessage,
+  onRevised,
+}: AiQuestionAnswersProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [revising, startRevise] = useTransition();
@@ -32,10 +44,8 @@ export default function AiQuestionAnswers({ newsId, questions, confirmMessage, o
     setError(null);
     setResult(null);
     startRevise(async () => {
-      const res = await reviseNewsArticle(
-        newsId,
-        questions.map((q) => ({ id: q.id, answer: answers[q.id] ?? '' })),
-      );
+      const payload = questions.map((q) => ({ id: q.id, answer: answers[q.id] ?? '' }));
+      const res = await (revise ? revise(payload) : reviseNewsArticle(newsId, payload));
       if (!res.ok) {
         setError(res.error);
         return;

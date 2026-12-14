@@ -1,6 +1,8 @@
 import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
+import { parseAiChecks, parseStoredQuestions, parseStoredRevisions } from '@/lib/news/ai-review';
+import { formatWorkAiInput, parseWorkAiInput } from '@/lib/works/ai-compose-input';
 import { parseCardDetails } from '@/lib/works/admin-form';
 import { EMPTY_CREDIT, archiveLinesToCredit, groupsToCredit, parseWorkCredit, type WorkCredit } from '@/lib/works/credit';
 import { parseWorkHeroImages, parseWorkImage, parseWorkLinks } from '@/lib/works/mapping';
@@ -129,3 +131,24 @@ export const EMPTY_ARCHIVE_VALUES: ArchiveEntryFormValues = {
   status: 'draft',
   publishedAt: null,
 };
+
+/** AIで作成した下書きのチェック結果など（編集画面のパネル・担当者の画面で使う）。AIで作っていなければ null */
+export async function loadWorkAiDraft(target: { type: 'work' | 'archive'; id: string }) {
+  const supabase = await createClient();
+  const { data: draft } = await supabase
+    .from('work_ai_drafts')
+    .select('*')
+    .eq(target.type === 'work' ? 'work_id' : 'archive_entry_id', target.id)
+    .maybeSingle();
+  if (!draft) return null;
+  const input = parseWorkAiInput(draft.input, process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
+  return {
+    checks: parseAiChecks(draft.checks),
+    questions: parseStoredQuestions(draft.questions),
+    revisions: parseStoredRevisions(draft.revisions),
+    inputText: input ? formatWorkAiInput(input) : '',
+    catchcopyOptions: Array.isArray(draft.catchcopy_options)
+      ? draft.catchcopy_options.filter((c): c is string => typeof c === 'string')
+      : [],
+  };
+}

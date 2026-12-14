@@ -213,6 +213,60 @@ export type Database = {
         }
         Relationships: []
       }
+      work_ai_drafts: {
+        Row: {
+          archive_entry_id: string | null
+          catchcopy_options: Json
+          checks: Json
+          created_at: string
+          id: string
+          input: Json
+          questions: Json
+          revisions: Json
+          updated_at: string
+          work_id: string | null
+        }
+        Insert: {
+          archive_entry_id?: string | null
+          catchcopy_options?: Json
+          checks?: Json
+          created_at?: string
+          id?: string
+          input: Json
+          questions?: Json
+          revisions?: Json
+          updated_at?: string
+          work_id?: string | null
+        }
+        Update: {
+          archive_entry_id?: string | null
+          catchcopy_options?: Json
+          checks?: Json
+          created_at?: string
+          id?: string
+          input?: Json
+          questions?: Json
+          revisions?: Json
+          updated_at?: string
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_ai_drafts_archive_entry_id_fkey"
+            columns: ["archive_entry_id"]
+            isOneToOne: true
+            referencedRelation: "work_archive_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_ai_drafts_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: true
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       work_archive_entries: {
         Row: {
           body: Json

@@ -7,7 +7,8 @@ import ConfirmForm from '../../../../../_components/ConfirmForm';
 import PendingSubmitButton from '../../../../../_components/PendingSubmitButton';
 import StatusBadge, { resolveDisplayStatus } from '../../../../news/_components/StatusBadge';
 import ArchiveEntryForm from '../../../_components/ArchiveEntryForm';
-import { archiveRowToFormValues, loadCreditOptions } from '../../../_lib/load';
+import WorkAiReviewPanel from '../../../_components/WorkAiReviewPanel';
+import { archiveRowToFormValues, loadCreditOptions, loadWorkAiDraft } from '../../../_lib/load';
 import styles from '../../../works-admin.module.scss';
 
 export const metadata: Metadata = {
@@ -23,9 +24,10 @@ export default async function EditArchiveEntryPage({ params, searchParams }: Edi
   const { id } = await params;
   const { created, saved } = await searchParams;
   const supabase = await createClient();
-  const [{ data: entry }, options] = await Promise.all([
+  const [{ data: entry }, options, aiDraft] = await Promise.all([
     supabase.from('work_archive_entries').select('*').eq('id', id).maybeSingle(),
     loadCreditOptions(),
+    loadWorkAiDraft({ type: 'archive', id }),
   ]);
   if (!entry) notFound();
 
@@ -65,6 +67,14 @@ export default async function EditArchiveEntryPage({ params, searchParams }: Edi
         <p className={styles.successBanner} role="status">
           {successMessage}
         </p>
+      )}
+
+      {aiDraft && (
+        <WorkAiReviewPanel
+          target={{ type: 'archive', id: entry.id }}
+          isPublished={entry.status === 'published'}
+          {...aiDraft}
+        />
       )}
 
       <ArchiveEntryForm key={entry.updated_at} values={archiveRowToFormValues(entry)} options={options} />

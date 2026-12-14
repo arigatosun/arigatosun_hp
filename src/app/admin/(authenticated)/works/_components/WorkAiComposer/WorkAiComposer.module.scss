@@ -1,0 +1,38 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 入力欄の見た目はニュースの「AIで作成」（AiComposer.module.scss）を使い、実績だけの部品をここに足す。
+// 管理画面（内部ツール）のため fluid は使わず、既存の管理画面と同じ固定値で揃える。
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+
+  @include sp {
+    grid-template-columns: 1fr;
+  }
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.figureHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.checkbox {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--color-black);
+  cursor: pointer;
+}

@@ -1,8 +1,9 @@
 'use server';
 
 import { createHash } from 'node:crypto';
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { revalidatePath } from 'next/cache';
+import { callAiTool } from './_lib/ai-tool';
 import { requireAdminUser } from './_lib/auth-guard';
 import { fetchUrlText } from './_lib/fetch-url';
 import {
@@ -18,9 +19,9 @@ import {
   getTopLevelNodes,
   markdownToTiptap,
   nodeToMarkdown,
+  parseBlockEdits,
   tiptapToMarkdown,
   tiptapToNumberedBlocks,
-  type BlockEdit,
 } from '@/lib/news/ai-markdown';
 import {
   getUndoableRevision,
@@ -40,9 +41,6 @@ import {
 } from '@/lib/news/ai-compose-prompt';
 import type { Json, TablesInsert } from '@/types/supabase';
 
-// 記事生成・部分修正に使う Claude モデル。env で上書き可。
-const AI_MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6';
-const MAX_TOKENS = 16000;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const SLUG_MAX = 100;
 const TITLE_MAX = 200;
@@ -138,37 +136,8 @@ const REVISION_TOOL: Anthropic.Tool = {
   },
 };
 
-async function callTool(tool: Anthropic.Tool, userText: string): Promise<
-  { ok: true; input: Record<string, unknown> } | { ok: false; error: string }
-> {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  let message: Anthropic.Message;
-  try {
-    message = await client.messages.create({
-      model: AI_MODEL,
-      max_tokens: MAX_TOKENS,
-      // 指示文 + ツール定義は毎回同じなのでプロンプトキャッシュに載せる
-      system: [{ type: 'text', text: NEWS_AI_INSTRUCTIONS, cache_control: { type: 'ephemeral' } }],
-      tools: [{ ...tool, cache_control: { type: 'ephemeral' } } as Anthropic.Tool],
-      tool_choice: { type: 'tool', name: tool.name },
-      messages: [{ role: 'user', content: userText }],
-    });
-  } catch (err) {
-    console.error('[ai-compose] Anthropic API error', err);
-    const msg = err instanceof Error ? err.message : '生成に失敗しました';
-    return { ok: false, error: `AI生成に失敗しました: ${msg}` };
-  }
-
-  if (message.stop_reason === 'max_tokens') {
-    return { ok: false, error: 'AIの出力が長すぎて途中で切れました。材料を短くして、もう一度お試しください' };
-  }
-  const toolUse = message.content.find(
-    (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use' && b.name === tool.name,
-  );
-  if (!toolUse) {
-    return { ok: false, error: 'AIが結果を返しませんでした。もう一度お試しください' };
-  }
-  return { ok: true, input: toolUse.input as Record<string, unknown> };
+function callTool(tool: Anthropic.Tool, userText: string) {
+  return callAiTool(NEWS_AI_INSTRUCTIONS, tool, userText);
 }
 
 type AdminSupabase = Awaited<ReturnType<typeof requireAdminUser>>['supabase'];
@@ -402,7 +371,7 @@ async function runRevision(newsId: string, request: RevisionRequest): Promise<Re
   if (!res.ok) return res;
   const out = res.input;
 
-  const edits = parseEdits(out.edits);
+  const edits = parseBlockEdits(out.edits);
   const { doc, applied, skipped } = applyBlockEdits(news.content, edits, input.images);
   const changes = Array.isArray(out.changes) ? out.changes.map((c) => String(c)).filter(Boolean) : [];
 
@@ -574,17 +543,4 @@ export async function undoNewsRevision(newsId: string, revisionAt: string): Prom
   revalidatePath(`/admin/news/${newsId}/edit`);
   revalidatePath('/admin/news');
   return { ok: true };
-}
-
-function parseEdits(raw: unknown): BlockEdit[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((item): BlockEdit[] => {
-    if (!item || typeof item !== 'object') return [];
-    const e = item as Record<string, unknown>;
-    const block = Number(e.block);
-    const text = typeof e.text === 'string' ? e.text : '';
-    if (e.op === 'delete') return [{ op: 'delete', block }];
-    if ((e.op === 'replace' || e.op === 'insert_after') && text.trim()) return [{ op: e.op, block, text }];
-    return [];
-  });
 }

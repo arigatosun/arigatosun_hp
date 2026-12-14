@@ -1,0 +1,32 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（内部ツール）のため fluid は使わず、既存の管理画面と同じ固定値で揃える。
+
+.options {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg);
+}
+
+.optionsTitle {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-black);
+}
+
+.optionsList {
+  margin: 0;
+  padding-left: 1.5em;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--color-black);
+}
+
+.optionsNote {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
