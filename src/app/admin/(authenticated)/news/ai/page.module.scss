@@ -39,3 +39,12 @@
   margin: 0;
   max-width: 760px;
 }
+
+.guideLink {
+  color: var(--color-link-blue);
+  transition: color var(--transition-base);
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}

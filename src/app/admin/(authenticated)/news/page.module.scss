@@ -39,6 +39,16 @@
   }
 }
 
+.guideLink {
+  font-size: 13px;
+  color: var(--color-link-blue);
+  transition: color var(--transition-base);
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
 .aiButton {
   padding: 10px 18px;
   background: var(--color-black);
