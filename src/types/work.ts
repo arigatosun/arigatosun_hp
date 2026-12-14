@@ -49,6 +49,8 @@ export type WorkItem = {
    * 横長画像を流用するカードで 'left' 等を指定。既定は中央。
    */
   imagePosition?: string;
+  /** 説明文（ページには出さず、検索結果と SNS 共有の説明に使う）。管理画面で入れたものだけ */
+  description?: string;
 };
 
 // ── 詳細ページ（/works/[slug]）用 ──
@@ -339,4 +341,30 @@ export type WorkDetailContent =
       pattern: 'archive'; // パターンB: スライダーカードのアーカイブページ
       lead: { heading: string; body: string[] };
       entries: WorkArchiveEntry[];
-    };
+    }
+  | WorkGenericContent;
+
+/** 管理画面の画像（元の縦横比のまま全体を表示するため実寸を持つ） */
+export type WorkImage = { src: string; width: number; height: number };
+
+/** 外部リンク1行（公式サイト / App Store など） */
+export type WorkLink = { label: string; url: string };
+
+/**
+ * 管理画面で作った実績の詳細ページ（汎用レイアウト）。
+ * メイン画像 → キャッチコピー＋何をしたか → 本文（TipTap JSON）→ インタビュー → 関連URL → CREDIT の順に並べる。
+ */
+export type WorkGenericContent = {
+  slug: string;
+  pattern: 'generic';
+  /** メイン画像（PC / SP）。未設定なら出さない */
+  hero: WorkHero | null;
+  catchcopy: string;
+  summary: string;
+  /** 本文（TipTap JSON）。描画はニュース本文と同じ仕組み（renderNewsContentToHtml） */
+  body: unknown;
+  /** /interview/[slug] */
+  interviewSlug: string | null;
+  links: WorkLink[];
+  creditGroups: { label: string; lines: string[] }[];
+};

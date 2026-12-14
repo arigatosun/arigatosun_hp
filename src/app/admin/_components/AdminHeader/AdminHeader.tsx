@@ -20,6 +20,9 @@ export default function AdminHeader({ email }: AdminHeaderProps) {
           <Link href="/admin/news" className={styles.navLink}>
             ニュース
           </Link>
+          <Link href="/admin/works" className={styles.navLink}>
+            実績
+          </Link>
           <Link href="/admin/categories" className={styles.navLink}>
             カテゴリー
           </Link>

@@ -5,6 +5,8 @@ import { createAnonClient } from '@/lib/supabase/anon';
 import type { WorkDetailContent, WorkItem, WorkKind } from '@/types/work';
 import {
   RELATED_WORKS_SUBTITLE,
+  WORK_ARCHIVE_PUBLIC_COLUMNS,
+  WORK_PUBLIC_COLUMNS,
   pickRelatedWorks,
   rowToDetail,
   rowToWorkItem,
@@ -15,14 +17,11 @@ import {
 // 公開ページは認証セッションを伴わない anon クライアントで読む（下書きが漏れないように）。
 // RLS により anon は status='published' AND published_at <= now() のみ返る。
 
-const WORK_COLUMNS =
-  'id, slug, kind, display_order, categories, client_name, card, legacy_layout, related_work_ids' as const;
-
 /** 公開中の実績（一覧の並び順）。1リクエスト内では1回だけ読む */
 const getPublishedWorkRows = cache(async (): Promise<WorkRow[]> => {
   const { data, error } = await createAnonClient()
     .from('works')
-    .select(WORK_COLUMNS)
+    .select(WORK_PUBLIC_COLUMNS)
     .order('display_order', { ascending: true })
     .order('published_at', { ascending: false });
   if (error) {
@@ -59,7 +58,7 @@ export async function getWorkDetailBySlug(slug: string): Promise<WorkDetailConte
 async function getArchiveEntryRows() {
   const { data, error } = await createAnonClient()
     .from('work_archive_entries')
-    .select('heading, body, credit, images, extended, card_aspect')
+    .select(WORK_ARCHIVE_PUBLIC_COLUMNS)
     .order('display_order', { ascending: true })
     .order('published_at', { ascending: false });
   if (error) {

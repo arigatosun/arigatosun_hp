@@ -17,6 +17,8 @@ interface RichEditorProps {
   defaultValue?: unknown;
   onValueChange?: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** 画像の置き場（実績は 'works'）。既定はニュース */
+  uploadTarget?: 'news' | 'works';
 }
 
 export const NEWS_EDITOR_SYNC_EVENT = 'arigatosun:sync-news-editor';
@@ -47,6 +49,7 @@ export default function RichEditor({
   defaultValue,
   onValueChange,
   onBusyChange,
+  uploadTarget,
 }: RichEditorProps) {
   const hiddenRef = useRef<HTMLInputElement>(null);
   const initialContent = buildInitialContent(defaultValue);
@@ -100,7 +103,7 @@ export default function RichEditor({
 
   return (
     <div className={styles.root}>
-      <Toolbar editor={editor} onBusyChange={onBusyChange} />
+      <Toolbar editor={editor} onBusyChange={onBusyChange} uploadTarget={uploadTarget} />
       <EditorContent editor={editor} className={styles.editor} />
       <input ref={hiddenRef} type="hidden" name={name} defaultValue={initialJsonString} />
     </div>
