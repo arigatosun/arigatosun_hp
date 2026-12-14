@@ -27,7 +27,7 @@ import { generateNewsArticle } from '../../../../_actions/ai-compose';
 import { uploadNewsImage } from '../../../../_actions/upload';
 import styles from './AiComposer.module.scss';
 
-/** 画像 URL から実寸を読み取る（公開側が縦横比でレイアウトを振り分けるため） */
+/** 画像 URL から実寸を読み取る（公開側で縦横比の枠を確保するため） */
 function getImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     const img = new window.Image();
@@ -35,6 +35,11 @@ function getImageDimensions(src: string): Promise<{ width: number; height: numbe
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+/** 依頼書の「例（薄字）」を、例だと分かる形でプレースホルダーに出す */
+function examplePlaceholder(example: string | undefined): string | undefined {
+  return example ? `例：${example}` : undefined;
 }
 
 export default function AiComposer() {
@@ -98,7 +103,7 @@ export default function AiComposer() {
     startGenerate(async () => {
       const res = await generateNewsArticle({ values, images, thumbnailIndex });
       if (res.ok) {
-        router.push(`/admin/news/${res.newsId}/edit?ai=1`);
+        router.push(`/admin/news/${res.newsId}/questions`);
         return;
       }
       if (res.stopped) setStopReason(res.reason);
@@ -131,7 +136,7 @@ export default function AiComposer() {
             className={styles.textarea}
             rows={field.rows ?? 3}
             value={value}
-            placeholder={field.placeholder}
+            placeholder={examplePlaceholder(field.placeholder)}
             onChange={(e) => setValue(field.id, e.target.value)}
           />
         ) : (
@@ -140,7 +145,7 @@ export default function AiComposer() {
             type={field.type === 'url' ? 'url' : 'text'}
             className={styles.input}
             value={value}
-            placeholder={field.placeholder}
+            placeholder={examplePlaceholder(field.placeholder)}
             onChange={(e) => setValue(field.id, e.target.value)}
           />
         )}
@@ -214,7 +219,7 @@ export default function AiComposer() {
                 className={styles.input}
                 aria-label={`画像${i + 1}の説明`}
                 value={img.description}
-                placeholder={IMAGE_DESCRIPTION_PLACEHOLDER}
+                placeholder={examplePlaceholder(IMAGE_DESCRIPTION_PLACEHOLDER)}
                 onChange={(e) => updateImage(i, { description: e.target.value })}
               />
               <div className={styles.imageRow}>
@@ -290,7 +295,7 @@ export default function AiComposer() {
         >
           {generating ? 'AIが生成中…（1〜2分かかります）' : 'AIで生成する'}
         </button>
-        <span className={styles.hint}>生成した記事は「下書き」として保存され、編集画面に移ります。</span>
+        <span className={styles.hint}>生成した記事は「下書き」として保存され、足りない項目に答える画面に移ります。</span>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import styles from './page.module.scss';
 
 interface EditPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string; saved?: string; ai?: string }>;
+  searchParams: Promise<{ created?: string; saved?: string }>;
 }
 
 export async function generateMetadata({ params }: EditPageProps): Promise<Metadata> {
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: EditPageProps): Promise<Metad
 
 export default async function NewsEditPage({ params, searchParams }: EditPageProps) {
   const { id } = await params;
-  const { created, saved, ai } = await searchParams;
+  const { created, saved } = await searchParams;
 
   const supabase = await createClient();
 
@@ -45,9 +45,7 @@ export default async function NewsEditPage({ params, searchParams }: EditPagePro
   const aiInput = aiDraft ? parseNewsAiInput(aiDraft.input) : null;
 
   const successMessage =
-    ai === '1'
-      ? 'AIが記事の下書きを作り、下書きとして保存しました。AIチェックの結果を確認してください。'
-      : created === '1'
+    created === '1'
       ? '記事を作成しました。続けて編集できます。'
       : saved === 'published'
         ? '公開設定と変更内容を保存しました。'

@@ -20,7 +20,8 @@ export default function NewsAiComposePage() {
       <h1 className={styles.title}>AIでニュースを作成</h1>
       <p className={styles.lead}>
         担当者が下の欄を埋めて「AIで生成する」を押すと、AIが記事の下書きと公開前のチェック結果を作り、
-        下書きとして保存します。編集画面でチェック結果と足りない項目を確認・修正してから公開してください。
+        下書きとして保存します。担当者は、そのあとAIが出した「足りない項目」に答えてください。
+        チェック結果の確認と公開は、確認する人が編集画面で行います。
       </p>
       <AiComposer />
     </div>

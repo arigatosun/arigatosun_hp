@@ -1,0 +1,71 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面（内部ツール）のため fluid は使わず、既存の管理画面と同じ固定値で揃える。
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-black);
+}
+
+.changes {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+
+  @include sp {
+    grid-template-columns: 1fr;
+  }
+}
+
+.side {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-300);
+
+  &[data-side='after'] {
+    border-color: var(--color-primary);
+  }
+}
+
+.sideLabel {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

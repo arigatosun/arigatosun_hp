@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
-import { NewsImage } from '@/lib/news/image-extension';
+import { NewsImage, NewsImagePair } from '@/lib/news/image-extension';
 // TipTap v3 では Table / TableRow / TableCell / TableHeader は named export
 // （default export は無いので注意）
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
@@ -62,6 +62,7 @@ export default function RichEditor({
       StarterKit.configure({ link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
       NewsImage,
+      NewsImagePair,
       Table.configure({ resizable: true }),
       TableRow,
       TableCell,

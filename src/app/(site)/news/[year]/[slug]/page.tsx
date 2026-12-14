@@ -9,6 +9,7 @@ import {
 import { renderNewsContentToHtml } from '@/lib/news/render';
 import { formatNewsDate } from '@/lib/news/format';
 import CopyLinkButton from '@/components/ui/CopyLinkButton';
+import NewsImageLightbox from '@/components/ui/NewsImageLightbox';
 import JsonLd from '@/components/seo/JsonLd';
 import { SITE_URL } from '@/lib/site';
 import styles from './page.module.scss';
@@ -177,11 +178,13 @@ export default async function NewsDetailPage({ params }: Props) {
         <span className={styles.headerDivider} aria-hidden="true" />
 
         {/* TipTap が生成した HTML を出力。コンテンツは認証済み管理者が作成した信頼コンテンツ。
-            本文中の画像は render.ts が縦横比で「全幅/正方形グリッド」に自動振り分け済み。 */}
+            本文中の画像は切り取らず全体を表示し、クリックで拡大する（render-blocks.ts / NewsImageLightbox）。 */}
         <div
           className={styles.body}
+          data-news-body
           dangerouslySetInnerHTML={{ __html: contentHtml }}
         />
+        <NewsImageLightbox containerSelector="[data-news-body]" />
 
         <span className={styles.bottomDividerSp} aria-hidden="true" />
         <div className={styles.shareBottomSp}>{renderShareButtons(shareUrl, entry.title)}</div>

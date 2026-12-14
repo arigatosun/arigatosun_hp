@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useSyncExternalStore } from 'react';
 import { renderNewsContentToHtmlClient } from '@/lib/news/render-client';
+import NewsImageLightbox from '@/components/ui/NewsImageLightbox';
 import { formatNewsDate } from '@/lib/news/format';
 import { SITE_URL } from '@/lib/site';
 import CopyLinkButton from '@/components/ui/CopyLinkButton';
@@ -177,14 +178,12 @@ export default function LiveNewsPreview() {
           <div className={publicStyles.share}>{renderShareButtons(shareUrl, title)}</div>
           <span className={publicStyles.headerDivider} aria-hidden="true" />
 
-          {payload.description && (
-            <p className={styles.descriptionPreview}>{payload.description}</p>
-          )}
-
           <div
             className={publicStyles.body}
+            data-news-body
             dangerouslySetInnerHTML={{ __html: contentHtml }}
           />
+          <NewsImageLightbox containerSelector="[data-news-body]" />
 
           <span className={publicStyles.bottomDividerSp} aria-hidden="true" />
           <div className={publicStyles.shareBottomSp}>{renderShareButtons(shareUrl, title)}</div>
