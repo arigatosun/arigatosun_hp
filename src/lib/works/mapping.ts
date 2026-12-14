@@ -125,5 +125,6 @@ export function pickRelatedWorks(current: WorkRow, all: WorkRow[], max = 3): Wor
 export const RELATED_WORKS_SUBTITLE: Record<WorkKind, string> = {
   development: 'AI & DEVELOPMENT SCOPE',
   design: 'DESIGN & BRANDING SCOPE',
-  both: 'AI & DEVELOPMENT / DESIGN & BRANDING SCOPE',
+  // 320px 幅のスマホでも1行に収まる長さにする
+  both: 'DEVELOPMENT & DESIGN SCOPE',
 };
