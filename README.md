@@ -14,7 +14,7 @@
 
 ## セットアップ
 
-Node.js 20+ が必要。
+Node.js 22.13 以上が必要（本番の Vercel は 24.x）。
 
 ```bash
 git clone https://github.com/arigatosun/arigatosun_hp.git
