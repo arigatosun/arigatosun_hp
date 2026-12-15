@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { reviseNewsArticle } from '../../../../_actions/ai-compose';
 import type { AiQuestion, AiRevisionDiff } from '@/lib/news/ai-review';
+import AiCostNote from '../AiCostNote';
 import RevisionDiffs from '../RevisionDiffs';
 import styles from './AiQuestionAnswers.module.scss';
 
@@ -81,6 +82,7 @@ export default function AiQuestionAnswers({
           </button>
         </div>
       )}
+      {questions.length > 0 && <AiCostNote kind="revise" />}
       {error && (
         <p className={styles.error} role="alert">
           {error}

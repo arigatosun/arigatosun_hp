@@ -35,6 +35,7 @@ import { EMPTY_CREDIT } from '@/lib/works/credit';
 import { generateWorkDraft } from '../../../../_actions/works-ai-compose';
 import CreditFields, { type CreditOptions } from '../CreditFields';
 import WorkImageField from '../WorkImageField';
+import AiCostNote from '../../../news/_components/AiCostNote';
 import base from '../../../news/_components/AiComposer/AiComposer.module.scss';
 import styles from './WorkAiComposer.module.scss';
 
@@ -383,6 +384,7 @@ export default function WorkAiComposer({ options }: WorkAiComposerProps) {
           {wantsArchive(values) && isDetail && 'ロゴアーカイブの1件も下書きで作ります。'}
         </span>
       </div>
+      <AiCostNote kind="generate" />
     </form>
   );
 }

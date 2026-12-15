@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { chatReviseNewsArticle, undoNewsRevision } from '../../../../_actions/ai-compose';
 import { getUndoableRevision, type AiCheck, type AiQuestion, type AiRevision, type AiRevisionDiff } from '@/lib/news/ai-review';
 import AiQuestionAnswers, { type ReviseAnswers } from '../AiQuestionAnswers';
+import AiCostNote from '../AiCostNote';
 import RevisionDiffs from '../RevisionDiffs';
 import styles from './AiReviewPanel.module.scss';
 
@@ -180,6 +181,7 @@ export default function AiReviewPanel({
               {chatting ? 'AIが直しています…' : 'AIに直してもらう'}
             </button>
           </div>
+          <AiCostNote kind="revise" />
         </>
       )}
 
