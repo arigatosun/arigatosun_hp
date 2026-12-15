@@ -1,6 +1,8 @@
 // 管理画面「AIで作成の使い方」（/admin/news/guide）に出すマニュアルの本文。
 // 画面の流れを変えたときは、ここも合わせて直す。
 
+import { AI_COST_GUIDE_TIP } from './ai-usage-cost';
+
 export interface NewsAiGuideStep {
   text: string;
   /** 補足（小さく出す） */
@@ -71,6 +73,7 @@ export const NEWS_AI_GUIDE_ROLES: NewsAiGuideRole[] = [
 ];
 
 export const NEWS_AI_GUIDE_TIPS: { title: string; body: string }[] = [
+  AI_COST_GUIDE_TIP,
   { title: '画像は切り取られません', body: '本文の画像は全体を表示します。公開ページでは、クリックすると拡大できます。' },
   {
     title: '縦長の画像2枚は横に並べられます',

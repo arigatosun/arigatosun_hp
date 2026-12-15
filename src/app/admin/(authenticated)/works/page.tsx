@@ -47,6 +47,9 @@ export default async function WorksListPage({ searchParams }: WorksListPageProps
           <Link href="/admin/works/options" className={styles.secondaryLink}>
             CREDIT の選択肢
           </Link>
+          <Link href="/admin/works/guide" className={styles.secondaryLink}>
+            AIで作成の使い方
+          </Link>
           <Link href="/admin/works/ai" className={styles.secondaryLink}>
             ✦ AIで作成
           </Link>

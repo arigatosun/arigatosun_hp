@@ -34,7 +34,12 @@ export default async function WorkAiQuestionsPage({ params }: QuestionsPageProps
       <div className={styles.header}>
         <h1 className={styles.title}>足りない項目に答える</h1>
       </div>
-      <p className={styles.note}>実績：{work.client_name}</p>
+      <p className={styles.note}>
+        実績：{work.client_name}{' '}
+        <Link href="/admin/works/guide#writer" className={styles.guideLink}>
+          使い方を見る
+        </Link>
+      </p>
       <WorkAiAnswerStep target={{ type: 'work', id: work.id }} questions={draft.questions.filter((q) => !q.resolved)} />
     </div>
   );

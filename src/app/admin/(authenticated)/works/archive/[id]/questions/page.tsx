@@ -36,7 +36,12 @@ export default async function ArchiveAiQuestionsPage({ params }: QuestionsPagePr
       <div className={styles.header}>
         <h1 className={styles.title}>足りない項目に答える</h1>
       </div>
-      <p className={styles.note}>ロゴアーカイブ：{entry.heading.replace(/\n/g, ' ')}</p>
+      <p className={styles.note}>
+        ロゴアーカイブ：{entry.heading.replace(/\n/g, ' ')}{' '}
+        <Link href="/admin/works/guide#writer" className={styles.guideLink}>
+          使い方を見る
+        </Link>
+      </p>
       <WorkAiAnswerStep
         target={{ type: 'archive', id: entry.id }}
         questions={draft.questions.filter((q) => !q.resolved)}
