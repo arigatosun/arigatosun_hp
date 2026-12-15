@@ -26,7 +26,13 @@ function imgTag(img: { src: unknown; alt: unknown; width?: unknown; height?: unk
 
 function singleFigure(node: TipTapNode): string {
   const a = node.attrs ?? {};
-  return `<figure data-news-img="single">${imgTag({ src: a.src, alt: a.alt, width: a.width, height: a.height })}</figure>`;
+  const img = imgTag({ src: a.src, alt: a.alt, width: a.width, height: a.height });
+  // スマホ用の画像があれば SP 幅（〜1023px）だけ差し替える
+  const inner =
+    typeof a.spSrc === 'string' && a.spSrc
+      ? `<picture><source media="(max-width: 1023px)" srcset="${escapeAttr(a.spSrc)}" />${img}</picture>`
+      : img;
+  return `<figure data-news-img="single">${inner}</figure>`;
 }
 
 function pairBlock(images: PairImage[]): string {

@@ -1,0 +1,13 @@
+@use '@/styles/fluid' as *;
+@use '@/styles/breakpoints' as *;
+
+// 管理画面は固定 px（既存の AiComposer / AiReviewPanel と同じ書き方）
+.root {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-bg);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}

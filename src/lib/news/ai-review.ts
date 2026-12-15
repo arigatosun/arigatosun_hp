@@ -1,4 +1,4 @@
-// news_ai_drafts に保存する AIチェック結果・足りない項目・部分修正履歴の型。
+// news_ai_drafts / work_ai_drafts に保存する AIチェック結果・足りない項目・部分修正履歴の型。
 // サーバー（ai-compose）と編集画面（AiReviewPanel）で共有する。
 
 export interface AiCheck {
@@ -27,6 +27,8 @@ export interface AiRevisionSnapshot {
   description: string | null;
   content: unknown;
   checks: AiCheck[];
+  /** 実績：本文以外に直した項目の修正前の値（キャッチコピー・見出しなど） */
+  fields?: Record<string, unknown>;
 }
 
 export interface AiRevision {
@@ -107,6 +109,9 @@ export function parseStoredRevisions(raw: unknown): AiRevision[] {
             description: typeof b.description === 'string' ? b.description : null,
             content: b.content,
             checks: parseAiChecks(b.checks),
+            ...(b.fields && typeof b.fields === 'object' && !Array.isArray(b.fields)
+              ? { fields: b.fields as Record<string, unknown> }
+              : {}),
           }
         : null;
     return [

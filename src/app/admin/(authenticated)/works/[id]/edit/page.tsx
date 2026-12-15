@@ -7,7 +7,8 @@ import ConfirmForm from '../../../../_components/ConfirmForm';
 import PendingSubmitButton from '../../../../_components/PendingSubmitButton';
 import StatusBadge, { resolveDisplayStatus } from '../../../news/_components/StatusBadge';
 import WorkForm from '../../_components/WorkForm';
-import { loadCreditOptions, loadOtherWorks, workRowToFormValues } from '../../_lib/load';
+import WorkAiReviewPanel from '../../_components/WorkAiReviewPanel';
+import { loadCreditOptions, loadOtherWorks, loadWorkAiDraft, workRowToFormValues } from '../../_lib/load';
 import styles from '../../works-admin.module.scss';
 
 interface EditWorkPageProps {
@@ -26,10 +27,11 @@ export default async function EditWorkPage({ params, searchParams }: EditWorkPag
   const { id } = await params;
   const { created, saved } = await searchParams;
   const supabase = await createClient();
-  const [{ data: work }, options, otherWorks] = await Promise.all([
+  const [{ data: work }, options, otherWorks, aiDraft] = await Promise.all([
     supabase.from('works').select('*').eq('id', id).maybeSingle(),
     loadCreditOptions(),
     loadOtherWorks(id),
+    loadWorkAiDraft({ type: 'work', id }),
   ]);
   if (!work) notFound();
 
@@ -78,6 +80,14 @@ export default async function EditWorkPage({ params, searchParams }: EditWorkPag
         <p className={styles.successBanner} role="status">
           {successMessage}
         </p>
+      )}
+
+      {aiDraft && (
+        <WorkAiReviewPanel
+          target={{ type: 'work', id: work.id }}
+          isPublished={work.status === 'published'}
+          {...aiDraft}
+        />
       )}
 
       {/* 保存のたびにフォームを作り直して、保存した内容を表示する */}

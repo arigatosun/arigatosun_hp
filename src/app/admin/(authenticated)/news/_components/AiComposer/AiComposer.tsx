@@ -25,6 +25,7 @@ import {
 } from '@/lib/news/ai-compose-input';
 import { generateNewsArticle } from '../../../../_actions/ai-compose';
 import { uploadNewsImage } from '../../../../_actions/upload';
+import AiCostNote from '../AiCostNote';
 import styles from './AiComposer.module.scss';
 
 /** 画像 URL から実寸を読み取る（公開側で縦横比の枠を確保するため） */
@@ -297,6 +298,7 @@ export default function AiComposer() {
         </button>
         <span className={styles.hint}>生成した記事は「下書き」として保存され、足りない項目に答える画面に移ります。</span>
       </div>
+      <AiCostNote kind="generate" />
     </div>
   );
 }

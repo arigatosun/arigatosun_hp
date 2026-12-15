@@ -1,0 +1,41 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import WorkAiAnswerStep from '../../_components/WorkAiAnswerStep';
+import { loadWorkAiDraft } from '../../_lib/load';
+import styles from '../../works-admin.module.scss';
+
+export const metadata: Metadata = {
+  title: '足りない項目に答える',
+};
+
+interface QuestionsPageProps {
+  params: Promise<{ id: string }>;
+}
+
+/** 担当者の画面：実績をAIで生成したあと、AI が出した「足りない項目」だけに答える */
+export default async function WorkAiQuestionsPage({ params }: QuestionsPageProps) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const [{ data: work }, draft] = await Promise.all([
+    supabase.from('works').select('id, client_name').eq('id', id).maybeSingle(),
+    loadWorkAiDraft({ type: 'work', id }),
+  ]);
+  if (!work || !draft) notFound();
+
+  return (
+    <div className={styles.root}>
+      <nav className={styles.breadcrumb} aria-label="パンくず">
+        <Link href="/admin/works">実績一覧</Link>
+        <span aria-hidden="true">/</span>
+        <span>足りない項目に答える</span>
+      </nav>
+      <div className={styles.header}>
+        <h1 className={styles.title}>足りない項目に答える</h1>
+      </div>
+      <p className={styles.note}>実績：{work.client_name}</p>
+      <WorkAiAnswerStep target={{ type: 'work', id: work.id }} questions={draft.questions.filter((q) => !q.resolved)} />
+    </div>
+  );
+}

@@ -34,6 +34,17 @@ describe('renderNewsBlocks', () => {
     );
   });
 
+  it('スマホ用の画像があれば <picture> で SP 幅だけ差し替える', () => {
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'image', attrs: { src: 'https://x/pc.jpg', alt: 'a', width: 800, height: 400, spSrc: 'https://x/sp.jpg' } }],
+    } as unknown as Json;
+    expect(renderNewsBlocks(doc, generate)).toBe(
+      '<figure data-news-img="single"><picture><source media="(max-width: 1023px)" srcset="https://x/sp.jpg" />' +
+        '<img src="https://x/pc.jpg" alt="a" width="800" height="400" loading="lazy" decoding="async" /></picture></figure>',
+    );
+  });
+
   it('doc 以外は空文字', () => {
     expect(renderNewsBlocks({} as Json, generate)).toBe('');
   });

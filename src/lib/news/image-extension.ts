@@ -25,6 +25,12 @@ export const NewsImage = Image.extend({
         parseHTML: (el) => el.getAttribute('height'),
         renderHTML: (attrs) => (attrs.height ? { height: attrs.height } : {}),
       },
+      // スマホ用の画像（実績の「AIで作成」で PC 用とスマホ用を分けて登録したとき）。公開側で <picture> にする
+      spSrc: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-sp-src'),
+        renderHTML: (attrs) => (attrs.spSrc ? { 'data-sp-src': attrs.spSrc } : {}),
+      },
     };
   },
 });

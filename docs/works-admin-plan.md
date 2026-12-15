@@ -42,6 +42,15 @@
 - CREDIT は表示行から読み取って編集画面の初期値にし、変えたときだけ `works.credit`（ロゴアーカイブは `work_archive_entries.credit_data`）に保存して表示を差し替える。変えていなければ今の表示行のまま
 - 専用レイアウトの本文を管理画面で直したくなったら、その実績を汎用ブロックで作り直す（見た目は汎用の形になる）
 
+## PR-C（AIで作成）で決めたこと
+
+- 入口は実績一覧の「✦ AIで作成」（/admin/works/ai）。生成後は担当者の「足りない項目」画面（/admin/works/[id]/questions、アーカイブだけなら /admin/works/archive/[id]/questions）へ
+- 「開発＋デザイン」などで「ロゴアーカイブにも載せる」のときは、実績とアーカイブの下書きを両方作る。AIチェックの結果は両方に、足りない項目は実績側にだけ持たせる
+- CREDIT の役割・メンバー・SCOPE・TERM は担当者の選択をそのまま保存し、AI には CLIENT の表記（社名を伏せるときの言い換え）だけを任せる
+- キャッチコピーを「AIに案を出してもらう」ときは3案を `work_ai_drafts.catchcopy_options` に残し、1案目を入れて保存。確認する人がやり取り欄で「2案目に」と頼める
+- 本文の図・写真はスマホ用があれば `<picture>` で SP 幅（〜1023px）だけ差し替える（画像ノードの `spSrc`）
+- AIの指示の正本は `src/lib/works/ai-compose-prompt.ts`（依頼書「2.」の文面のまま。個人名は「確認する人」）
+
 ## 本番反映時の注意
 
 - マイグレーションと seed は main マージ前に SQL Editor で本番DBに適用（Supabase MCP は Unauthorized）
