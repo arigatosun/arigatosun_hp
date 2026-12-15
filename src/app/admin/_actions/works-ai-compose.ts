@@ -55,6 +55,7 @@ import {
 } from '@/lib/news/ai-review';
 import type { WorkDetail, WorkLink, WorksCategory } from '@/types/work';
 import type { Json, TablesInsert } from '@/types/supabase';
+import { linkAiUsage, recordAiUsage } from './_lib/ai-usage-log';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const SHORT_TEXT_MAX = 300;
@@ -269,7 +270,9 @@ export async function generateWorkDraft(rawInput: unknown): Promise<GenerateWork
     PAGE_TOOL,
     `# 担当者の入力\n${formatWorkAiInput(input, { linkPageTexts })}`,
   );
-  if (!res.ok) return res;
+  // 失敗しても課金されるので、まず記録する（下書きができたら、あとで下書きの id を結び付ける）
+  const { logId } = await recordAiUsage(supabase, 'works', 'generate', null, res.usage);
+  if (!res.ok) return { ok: false, error: res.error };
   const out = res.input;
   if (out.stop === true) {
     return { ok: false, stopped: true, reason: str(out.stopReason, 2000) || 'AIがページを作らないと判断しました' };
@@ -421,6 +424,7 @@ export async function generateWorkDraft(rawInput: unknown): Promise<GenerateWork
     return { ok: false, error: 'AIチェック結果の保存に失敗しました（DBの更新が済んでいるか確認してください）' };
   }
 
+  await linkAiUsage(supabase, logId, (workId ?? archiveId) as string);
   revalidatePath('/admin/works');
   revalidatePath('/admin/works/archive');
   return {
@@ -432,7 +436,7 @@ export async function generateWorkDraft(rawInput: unknown): Promise<GenerateWork
 // ── 部分修正（足りない項目への回答 / 確認する人の直しの依頼）──
 
 export type ReviseWorkDraftResult =
-  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number }
+  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number; costUsd: number | null }
   | { ok: false; error: string };
 
 /** 直す対象の今の中身（DB から読んだ値） */
@@ -567,7 +571,14 @@ async function runRevision(target: WorkAiTarget, request: RevisionRequest): Prom
   ].join('\n\n');
 
   const res = await callAiTool(WORK_AI_INSTRUCTIONS, REVISION_TOOL, userText);
-  if (!res.ok) return res;
+  const { costUsd } = await recordAiUsage(
+    supabase,
+    'works',
+    request.source === 'answer' ? 'revise' : 'chat',
+    target.id,
+    res.usage,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
   const out = res.input;
   const changes = Array.isArray(out.changes) ? out.changes.map((c) => String(c)).filter(Boolean) : [];
   const diffs: AiRevisionDiff[] = [];
@@ -719,6 +730,7 @@ async function runRevision(target: WorkAiTarget, request: RevisionRequest): Prom
     changes: changes.length > 0 ? changes : changed ? ['ページを直しました'] : [],
     diffs,
     skipped: skippedCount,
+    costUsd,
   };
 }
 

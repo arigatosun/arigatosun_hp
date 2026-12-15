@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { formatAiCostYen } from '@/lib/ai-usage';
+import { loadAiUsageSummary } from '@/lib/ai-usage-server';
 import { createClient } from '@/lib/supabase/server';
+import AiCostNote from '../../../news/_components/AiCostNote';
 import WorkAiAnswerStep from '../../_components/WorkAiAnswerStep';
 import { loadWorkAiDraft } from '../../_lib/load';
 import styles from '../../works-admin.module.scss';
@@ -18,9 +21,10 @@ interface QuestionsPageProps {
 export default async function WorkAiQuestionsPage({ params }: QuestionsPageProps) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: work }, draft] = await Promise.all([
+  const [{ data: work }, draft, aiUsage] = await Promise.all([
     supabase.from('works').select('id, client_name').eq('id', id).maybeSingle(),
     loadWorkAiDraft({ type: 'work', id }),
+    loadAiUsageSummary(id),
   ]);
   if (!work || !draft) notFound();
 
@@ -40,6 +44,7 @@ export default async function WorkAiQuestionsPage({ params }: QuestionsPageProps
           使い方を見る
         </Link>
       </p>
+      {aiUsage?.generateUsd != null && <AiCostNote text={`生成にかかったAIの利用料：${formatAiCostYen(aiUsage.generateUsd)}`} />}
       <WorkAiAnswerStep target={{ type: 'work', id: work.id }} questions={draft.questions.filter((q) => !q.resolved)} />
     </div>
   );

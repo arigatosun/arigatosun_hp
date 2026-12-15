@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { formatAiCostYen } from '@/lib/ai-usage';
+import { loadAiUsageSummary } from '@/lib/ai-usage-server';
 import { createClient } from '@/lib/supabase/server';
 import { parseStoredQuestions } from '@/lib/news/ai-review';
 import AiAnswerStep from '../../_components/AiAnswerStep';
+import AiCostNote from '../../_components/AiCostNote';
 import styles from './page.module.scss';
 
 export const metadata: Metadata = {
@@ -19,9 +22,10 @@ export default async function NewsAiQuestionsPage({ params }: QuestionsPageProps
   const { id } = await params;
   const supabase = await createClient();
 
-  const [{ data: news }, { data: draft }] = await Promise.all([
+  const [{ data: news }, { data: draft }, aiUsage] = await Promise.all([
     supabase.from('news').select('id, title').eq('id', id).maybeSingle(),
     supabase.from('news_ai_drafts').select('questions').eq('news_id', id).maybeSingle(),
+    loadAiUsageSummary(id),
   ]);
   if (!news || !draft) notFound();
 
@@ -41,6 +45,7 @@ export default async function NewsAiQuestionsPage({ params }: QuestionsPageProps
       <Link href="/admin/news/guide#writer" className={styles.guideLink}>
         使い方を見る
       </Link>
+      {aiUsage?.generateUsd != null && <AiCostNote text={`生成にかかったAIの利用料：${formatAiCostYen(aiUsage.generateUsd)}`} />}
       <AiAnswerStep newsId={news.id} questions={openQuestions} />
     </div>
   );

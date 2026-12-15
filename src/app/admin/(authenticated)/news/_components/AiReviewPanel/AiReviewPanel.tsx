@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { chatReviseNewsArticle, undoNewsRevision } from '../../../../_actions/ai-compose';
+import { formatAiCostYen } from '@/lib/ai-usage';
 import { getUndoableRevision, type AiCheck, type AiQuestion, type AiRevision, type AiRevisionDiff } from '@/lib/news/ai-review';
 import AiQuestionAnswers, { type ReviseAnswers } from '../AiQuestionAnswers';
 import AiCostNote from '../AiCostNote';
@@ -29,6 +30,8 @@ interface AiReviewPanelProps {
   chatPlaceholder?: string;
   /** チェック結果の下に足す内容（実績のキャッチコピーの案など） */
   children?: ReactNode;
+  /** この下書きでこれまでに使った AI の利用料（記録がなければ出さない） */
+  usageText?: string | null;
 }
 
 const UNSAVED_WARNING = '下のフォームで保存していない編集は消えます。よろしいですか？';
@@ -45,15 +48,19 @@ export default function AiReviewPanel({
   guideHref = '/admin/news/guide#reviewer',
   chatPlaceholder = '例：タイトルを短く／2段落目を削る',
   children,
+  usageText,
 }: AiReviewPanelProps) {
   const router = useRouter();
   const [instruction, setInstruction] = useState('');
   const [chatting, startChat] = useTransition();
   const [undoing, startUndo] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [chatResult, setChatResult] = useState<{ changes: string[]; diffs: AiRevisionDiff[]; skipped: number } | null>(
-    null,
-  );
+  const [chatResult, setChatResult] = useState<{
+    changes: string[];
+    diffs: AiRevisionDiff[];
+    skipped: number;
+    costUsd: number | null;
+  } | null>(null);
 
   const needsCheck = checks.filter((c) => c.status === '要確認');
   const okChecks = checks.filter((c) => c.status === 'OK');
@@ -72,7 +79,7 @@ export default function AiReviewPanel({
         return;
       }
       setInstruction('');
-      setChatResult({ changes: res.changes, diffs: res.diffs, skipped: res.skipped });
+      setChatResult({ changes: res.changes, diffs: res.diffs, skipped: res.skipped, costUsd: res.costUsd });
       router.refresh();
     });
   };
@@ -194,8 +201,10 @@ export default function AiReviewPanel({
         <div className={styles.result} role="status">
           <p className={styles.checkName}>直した箇所</p>
           <RevisionDiffs changes={chatResult.changes} diffs={chatResult.diffs} skipped={chatResult.skipped} />
+          {chatResult.costUsd !== null && <AiCostNote text={`今回の利用料：${formatAiCostYen(chatResult.costUsd)}`} />}
         </div>
       )}
+      {usageText && <AiCostNote text={usageText} />}
 
       {revisions.length > 0 && (
         <details className={styles.details}>

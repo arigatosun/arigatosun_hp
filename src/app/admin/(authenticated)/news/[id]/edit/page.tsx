@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { formatAiUsageSummary } from '@/lib/ai-usage';
+import { loadAiUsageSummary } from '@/lib/ai-usage-server';
 import { createClient } from '@/lib/supabase/server';
 import { formatNewsAiInput, parseNewsAiInput } from '@/lib/news/ai-compose-input';
 import { parseAiChecks, parseStoredQuestions, parseStoredRevisions } from '@/lib/news/ai-review';
@@ -32,10 +34,11 @@ export default async function NewsEditPage({ params, searchParams }: EditPagePro
 
   const supabase = await createClient();
 
-  const [{ data: news, error: newsError }, { data: categories }, { data: aiDraft }] = await Promise.all([
+  const [{ data: news, error: newsError }, { data: categories }, { data: aiDraft }, aiUsage] = await Promise.all([
     supabase.from('news').select('*').eq('id', id).single(),
     supabase.from('categories').select('*').order('display_order', { ascending: true }),
     supabase.from('news_ai_drafts').select('*').eq('news_id', id).maybeSingle(),
+    loadAiUsageSummary(id),
   ]);
 
   if (newsError || !news) {
@@ -90,6 +93,7 @@ export default async function NewsEditPage({ params, searchParams }: EditPagePro
           questions={parseStoredQuestions(aiDraft.questions)}
           revisions={parseStoredRevisions(aiDraft.revisions)}
           inputText={aiInput ? formatNewsAiInput(aiInput) : ''}
+          usageText={aiUsage ? formatAiUsageSummary(aiUsage, '記事') : null}
         />
       )}
 

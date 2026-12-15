@@ -19,6 +19,8 @@ interface WorkAiReviewPanelProps {
   inputText: string;
   /** 「AIに案を出してもらう」のときのキャッチコピー3案 */
   catchcopyOptions: string[];
+  /** これまでに使った AI の利用料（記録がなければ null） */
+  usageText: string | null;
 }
 
 /** 確認する人の画面（実績の編集画面の上）。AIチェックの結果・足りない項目・AIとのやり取り欄 */
