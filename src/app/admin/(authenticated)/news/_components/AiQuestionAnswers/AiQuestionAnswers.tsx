@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { reviseNewsArticle } from '../../../../_actions/ai-compose';
+import { formatAiCostYen } from '@/lib/ai-usage';
 import type { AiQuestion, AiRevisionDiff } from '@/lib/news/ai-review';
 import AiCostNote from '../AiCostNote';
 import RevisionDiffs from '../RevisionDiffs';
@@ -10,7 +11,10 @@ import styles from './AiQuestionAnswers.module.scss';
 
 export type ReviseAnswers = (
   answers: { id: string; answer: string }[],
-) => Promise<{ ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number } | { ok: false; error: string }>;
+) => Promise<
+  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number; costUsd: number | null }
+  | { ok: false; error: string }
+>;
 
 interface AiQuestionAnswersProps {
   newsId: string;
@@ -36,7 +40,12 @@ export default function AiQuestionAnswers({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [revising, startRevise] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ changes: string[]; diffs: AiRevisionDiff[]; skipped: number } | null>(null);
+  const [result, setResult] = useState<{
+    changes: string[];
+    diffs: AiRevisionDiff[];
+    skipped: number;
+    costUsd: number | null;
+  } | null>(null);
 
   const hasAnswer = questions.some((q) => answers[q.id]?.trim());
 
@@ -52,7 +61,7 @@ export default function AiQuestionAnswers({
         return;
       }
       setAnswers({});
-      setResult({ changes: res.changes, diffs: res.diffs, skipped: res.skipped });
+      setResult({ changes: res.changes, diffs: res.diffs, skipped: res.skipped, costUsd: res.costUsd });
       onRevised?.();
       router.refresh();
     });
@@ -92,6 +101,7 @@ export default function AiQuestionAnswers({
         <div className={styles.result} role="status">
           <p className={styles.resultTitle}>直した箇所</p>
           <RevisionDiffs changes={result.changes} diffs={result.diffs} skipped={result.skipped} />
+          {result.costUsd !== null && <AiCostNote text={`今回の利用料：${formatAiCostYen(result.costUsd)}`} />}
         </div>
       )}
     </div>

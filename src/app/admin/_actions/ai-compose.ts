@@ -40,6 +40,7 @@ import {
   NEWS_AI_REVISION_INSTRUCTIONS,
 } from '@/lib/news/ai-compose-prompt';
 import type { Json, TablesInsert } from '@/types/supabase';
+import { linkAiUsage, recordAiUsage } from './_lib/ai-usage-log';
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const SLUG_MAX = 100;
@@ -219,7 +220,9 @@ export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNe
     .join('\n\n');
 
   const res = await callTool(ARTICLE_TOOL, userText);
-  if (!res.ok) return res;
+  // 失敗しても課金されるので、まず記録する（記事ができたら、あとで記事の id を結び付ける）
+  const { logId } = await recordAiUsage(supabase, 'news', 'generate', null, res.usage);
+  if (!res.ok) return { ok: false, error: res.error };
   const out = res.input;
 
   if (out.stop === true) {
@@ -294,12 +297,13 @@ export async function generateNewsArticle(rawInput: unknown): Promise<GenerateNe
     return { ok: false, error: 'AIチェック結果の保存に失敗しました（DBの更新が済んでいるか確認してください）' };
   }
 
+  await linkAiUsage(supabase, logId, newsId);
   revalidatePath('/admin/news');
   return { ok: true, newsId };
 }
 
 export type ReviseNewsArticleResult =
-  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number }
+  | { ok: true; changes: string[]; diffs: AiRevisionDiff[]; skipped: number; costUsd: number | null }
   | { ok: false; error: string };
 
 /** 記事の中身の指紋（DB から読んだ値で取る。jsonb はキー順が変わるので、書いた値では比べない） */
@@ -368,7 +372,14 @@ async function runRevision(newsId: string, request: RevisionRequest): Promise<Re
   ].join('\n\n');
 
   const res = await callTool(REVISION_TOOL, userText);
-  if (!res.ok) return res;
+  const { costUsd } = await recordAiUsage(
+    supabase,
+    'news',
+    request.source === 'answer' ? 'revise' : 'chat',
+    newsId,
+    res.usage,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
   const out = res.input;
 
   const edits = parseBlockEdits(out.edits);
@@ -469,6 +480,7 @@ async function runRevision(newsId: string, request: RevisionRequest): Promise<Re
     changes: changes.length > 0 ? changes : applied.length > 0 ? ['本文を直しました'] : [],
     diffs,
     skipped: skipped.length,
+    costUsd,
   };
 }
 

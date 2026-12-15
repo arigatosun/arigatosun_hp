@@ -1,6 +1,8 @@
 import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
+import { formatAiUsageSummary } from '@/lib/ai-usage';
+import { loadAiUsageSummary } from '@/lib/ai-usage-server';
 import { parseAiChecks, parseStoredQuestions, parseStoredRevisions } from '@/lib/news/ai-review';
 import { formatWorkAiInput, parseWorkAiInput } from '@/lib/works/ai-compose-input';
 import { parseCardDetails } from '@/lib/works/admin-form';
@@ -135,11 +137,14 @@ export const EMPTY_ARCHIVE_VALUES: ArchiveEntryFormValues = {
 /** AIで作成した下書きのチェック結果など（編集画面のパネル・担当者の画面で使う）。AIで作っていなければ null */
 export async function loadWorkAiDraft(target: { type: 'work' | 'archive'; id: string }) {
   const supabase = await createClient();
-  const { data: draft } = await supabase
-    .from('work_ai_drafts')
-    .select('*')
-    .eq(target.type === 'work' ? 'work_id' : 'archive_entry_id', target.id)
-    .maybeSingle();
+  const [{ data: draft }, usage] = await Promise.all([
+    supabase
+      .from('work_ai_drafts')
+      .select('*')
+      .eq(target.type === 'work' ? 'work_id' : 'archive_entry_id', target.id)
+      .maybeSingle(),
+    loadAiUsageSummary(target.id),
+  ]);
   if (!draft) return null;
   const input = parseWorkAiInput(draft.input, process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
   return {
@@ -150,5 +155,6 @@ export async function loadWorkAiDraft(target: { type: 'work' | 'archive'; id: st
     catchcopyOptions: Array.isArray(draft.catchcopy_options)
       ? draft.catchcopy_options.filter((c): c is string => typeof c === 'string')
       : [],
+    usageText: usage ? formatAiUsageSummary(usage, target.type === 'work' ? 'ページ' : '1件') : null,
   };
 }

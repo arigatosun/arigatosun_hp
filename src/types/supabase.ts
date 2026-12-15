@@ -350,6 +350,48 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_usage_logs: {
+        Row: {
+          action: string
+          cache_creation_input_tokens: number
+          cache_read_input_tokens: number
+          cost_usd: number | null
+          created_at: string
+          feature: string
+          id: string
+          input_tokens: number
+          model: string
+          output_tokens: number
+          target_id: string | null
+        }
+        Insert: {
+          action: string
+          cache_creation_input_tokens?: number
+          cache_read_input_tokens?: number
+          cost_usd?: number | null
+          created_at?: string
+          feature: string
+          id?: string
+          input_tokens?: number
+          model: string
+          output_tokens?: number
+          target_id?: string | null
+        }
+        Update: {
+          action?: string
+          cache_creation_input_tokens?: number
+          cache_read_input_tokens?: number
+          cost_usd?: number | null
+          created_at?: string
+          feature?: string
+          id?: string
+          input_tokens?: number
+          model?: string
+          output_tokens?: number
+          target_id?: string | null
+        }
+        Relationships: []
+      }
       arigato_chat_logs: {
         Row: {
           char_count: number
