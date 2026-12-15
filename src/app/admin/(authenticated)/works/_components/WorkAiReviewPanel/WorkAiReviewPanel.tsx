@@ -33,7 +33,7 @@ export default function WorkAiReviewPanel({ target, catchcopyOptions, ...rest }:
         undo: (revisionAt) => undoWorkRevision(target, revisionAt),
       }}
       noun="ページ"
-      guideHref={null}
+      guideHref="/admin/works/guide#reviewer"
       chatPlaceholder="例：キャッチコピーを2案目に／この見出しを短く"
     >
       {catchcopyOptions.length > 0 && (
